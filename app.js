@@ -613,8 +613,43 @@ window.addEventListener('resize',()=>{if(board.clientWidth&&board.clientHeight)s
 
 let rawActive=false,rawAbort=null,rawCancelled=false,rawDraft=null,lastRaw=null;
 const rawDialog=$('#rawDialog'),rawRun=$('#rawRun'),rawInfo=$('#rawInfo');
-function refreshRaw(){const use=!!(rawDraft&&$('#rawUseDraft').checked);$('#rawDraftLabel').hidden=!rawDraft;$('#rawRules').disabled=rawActive||use;$('#rawUseDraft').disabled=rawActive;rawRun.disabled=rawActive||(!use&&!$('#rawRules').files[0])||!$('#rawCurrent').files[0];$('#rawCancel').hidden=!rawActive;$('#rawClose').disabled=rawActive}
-function calculateRaw(rules,registry,draft=null){
+const rawChecks=new Map(),rawCheckWorkers=new Map();
+const rawIds=['rawRules','rawCurrent','rawPrevious'];
+function checkReady(id){const file=$('#'+id).files[0],r=rawChecks.get(id);return !!file&&r?.file===file&&r.ok&&(!r.multiple||!!$('#'+id+'Sheet').value)}
+function refreshRaw(){
+ const use=!!(rawDraft&&$('#rawUseDraft').checked);
+ $('#rawDraftLabel').hidden=!rawDraft;$('#rawUseDraft').disabled=rawActive;$('#rawRules').disabled=rawActive||use;
+ for(const id of ['rawCurrent','rawPrevious','rawCurrentDate','rawPreviousDate','rawReasons','rawAutoAI','rawCurrentSheet','rawPreviousSheet'])$('#'+id).disabled=rawActive;
+ rawRun.disabled=rawActive||(!use&&!checkReady('rawRules'))||!checkReady('rawCurrent')||!!$('#rawPrevious').files[0]&&!checkReady('rawPrevious');
+ $('#rawCancel').hidden=!rawActive;$('#rawClose').disabled=rawActive;
+}
+function inspectRawFile(id){
+ const file=$('#'+id).files[0],target=$('#'+id+'Check'),role=id==='rawRules'?'rules':'registry',select=role==='registry'?$('#'+id+'Sheet'):null;
+ rawCheckWorkers.get(id)?.terminate();rawCheckWorkers.delete(id);rawChecks.delete(id);
+ if(select){select.replaceChildren();$('#'+id+'SheetLabel').hidden=true}
+ if(!file){target.textContent='';target.dataset.state='';refreshRaw();return}
+ rawChecks.set(id,{file,ok:false});target.textContent='Распознаю структуру Excel…';target.dataset.state='';refreshRaw();
+ const worker=new Worker('import-audit-worker.js?v=4.13');rawCheckWorkers.set(id,worker);
+ const finish=(data)=>{
+  worker.terminate();if(rawCheckWorkers.get(id)!==worker)return;rawCheckWorkers.delete(id);
+  const types={rules:'таблица правил',registry:'исходный реестр',snapshot:'рассчитанный снимок',unknown:'неизвестный формат'};
+  const matches=(data.sheets||[]).filter(s=>s.type===role&&(role!=='rules'||s.name===data.rulesSheet));
+  const ok=matches.length>0&&(role==='rules'||matches.some(s=>!s.duplicates));
+  if(!ok){const detected=[...new Set((data.sheets||[]).map(s=>types[s.type]))].join(', ');
+   target.textContent=data.error||(!matches.length?'Не подходит: '+(detected||'не найдены заголовки')+'. '+(role==='registry'?'Нужен исходный реестр с «ID договора внутренний».':'Нужен лист «Правила» с кодом блока, колонкой и условием.'):'Повторяющиеся заголовки. Исправьте дубли столбцов в Excel.');
+   target.dataset.state='error';rawChecks.set(id,{file,ok:false});
+  }else{
+   const candidates=role==='registry'?matches.filter(s=>!s.duplicates):matches;
+   const multiple=role==='registry'&&candidates.length>1;
+   if(select){if(multiple)select.add(new Option('Выберите лист…',''));for(const s of candidates)select.add(new Option(s.name+' · '+s.columns+' столб.',''+s.name));$('#'+id+'SheetLabel').hidden=!multiple;if(!multiple)select.value=candidates[0].name}
+   target.textContent=multiple?'Распознано '+candidates.length+' листа реестра. Выберите нужный.':'✓ '+types[role]+' · лист «'+candidates[0].name+'» · '+candidates[0].columns+' столб.'+(role==='registry'&&!candidates[0].hasDebt?' · нет основного столбца долга':'');
+   target.dataset.state='ok';rawChecks.set(id,{file,ok:true,multiple,sheet:candidates[0].name});
+  }refreshRaw();
+ };
+ worker.onmessage=e=>finish(e.data);worker.onerror=()=>finish({error:'Не удалось проверить структуру файла. Обновите страницу.'});worker.postMessage({file,role});
+}
+function rawSheet(id){return $('#'+id+'Sheet').value||rawChecks.get(id)?.sheet||''}
+function calculateRaw(rules,registry,draft=null,sheet=""){
  return new Promise((resolve,reject)=>{
   const frame=document.createElement('iframe');frame.title='Изолированный локальный вычислитель';frame.setAttribute('aria-hidden','true');frame.tabIndex=-1;
   frame.style.cssText='position:fixed;left:-10000px;top:0;width:1200px;height:800px;visibility:hidden;pointer-events:none;';
@@ -631,25 +666,26 @@ function calculateRaw(rules,registry,draft=null){
   }
   rawAbort=()=>fail('Расчёт отменён.');
   window.addEventListener('message',receive);
-  frame.onload=()=>{if(!ended)frame.contentWindow.postMessage({type:'neon-calculate-raw',request,rules,registry,rulesConfig:draft?.config||null,rulesName:draft?.name||'',reasons:$('#rawReasons').checked},location.origin)};
+  frame.onload=()=>{if(!ended)frame.contentWindow.postMessage({type:'neon-calculate-raw',request,rules,registry,sheet,rulesConfig:draft?.config||null,rulesName:draft?.name||'',reasons:$('#rawReasons').checked},location.origin)};
   frame.onerror=()=>fail('Не удалось загрузить локальный движок.');
   timeout=setTimeout(()=>fail('Превышено время расчёта. Проверьте файл и ресурсы браузера.'),20*60*1000);
-  frame.src='engine.html?v=4.10.1-fix';document.body.appendChild(frame);
+  frame.src='engine.html?v=4.13-audit';document.body.appendChild(frame);
  });
 }
 $('#rawLoadBtn').addEventListener('click',()=>{$('#dataDialog').close();rawDialog.showModal();refreshRaw()});
-for(const id of ['rawRules','rawCurrent','rawPrevious','rawUseDraft'])$('#'+id).addEventListener('change',refreshRaw);
+for(const id of rawIds)$('#'+id).addEventListener('change',()=>inspectRawFile(id));
+for(const id of ['rawUseDraft','rawCurrentSheet','rawPreviousSheet'])$('#'+id).addEventListener('change',refreshRaw);
 $('#rawClose').addEventListener('click',()=>{if(!rawActive)rawDialog.close()});
 rawDialog.addEventListener('cancel',e=>{if(rawActive)e.preventDefault()});
 $('#rawCancel').addEventListener('click',()=>{rawCancelled=true;rawAbort?.()});
 rawRun.addEventListener('click',async()=>{
  if(rawActive)return;
  const rules=$('#rawRules').files[0],cur=$('#rawCurrent').files[0],prev=$('#rawPrevious').files[0],draft=rawDraft&&$('#rawUseDraft').checked?rawDraft:null;
- if((!rules&&!draft)||!cur)return;
+ if(rawRun.disabled||(!rules&&!draft)||!cur)return;
  rawActive=true;rawCancelled=false;refreshRaw();
  try{
-  let a=null;rawInfo.textContent='Загружаю текущий реестр…';const b=await calculateRaw(rules,cur,draft);const date=$('#rawCurrentDate').value,priorDate=$('#rawPreviousDate').value;if(date)b.observedAt=date+'T12:00:00Z';if(prev&&date&&priorDate&&priorDate>=date)throw Error('Дата предыдущего реестра должна быть раньше текущего.');if(rawCancelled)throw Error('Расчёт отменён.');if(draft&&lastRaw?.ver===current?.ver&&lastRaw.cur===cur){rawInfo.textContent='Проверяю последствия правок…';const changes=await runAnalysis('preview',{previous:W.cleanSnapshot(current),current:b});if(!await confirmPreview(changes))throw Error('Применение отменено; прежние результаты сохранены.')}if(prev){rawInfo.textContent='Загружаю предыдущий реестр…';a=await calculateRaw(rules,prev,draft);if(priorDate)a.observedAt=priorDate+'T12:00:00Z'}if(rawCancelled)throw Error('Расчёт отменён.');const added=(draft?.placementIds||[]).filter(id=>!byId[id]&&b.map?.[id]!=null),fresh=added.filter(id=>!lockedPositions[id]),existing=added.length?existingGraphPositions():null;await acceptSnapshots(b,a,'Excel · '+(draft?.name||rules.name));if(existing)preserveGraphPositions(existing);lastRaw={ver:b.ver,cur,prev};if(prefs.autoHistory){try{if(a?.observedAt)await saveHistorySnapshot(a);await saveHistorySnapshot(b)}catch(e){setStatus('Расчёт завершён, но история не сохранена: '+e.message)}}
-  rawDialog.close();if(fresh.length){draft.placementIds=[];beginPlacement(fresh)}else if(added.length){draft.placementIds=[];setMode('graph');focusBlock(added[0])}
+  let a=null;rawInfo.textContent='Загружаю текущий реестр…';const b=await calculateRaw(rules,cur,draft,rawSheet('rawCurrent'));const date=$('#rawCurrentDate').value,priorDate=$('#rawPreviousDate').value;if(date)b.observedAt=date+'T12:00:00Z';if(prev&&date&&priorDate&&priorDate>=date)throw Error('Дата предыдущего реестра должна быть раньше текущего.');if(rawCancelled)throw Error('Расчёт отменён.');if(draft&&lastRaw?.ver===current?.ver&&lastRaw.cur===cur){rawInfo.textContent='Проверяю последствия правок…';const changes=await runAnalysis('preview',{previous:W.cleanSnapshot(current),current:b});if(!await confirmPreview(changes))throw Error('Применение отменено; прежние результаты сохранены.')}if(prev){rawInfo.textContent='Загружаю предыдущий реестр…';a=await calculateRaw(rules,prev,draft,rawSheet('rawPrevious'));if(priorDate)a.observedAt=priorDate+'T12:00:00Z'}if(rawCancelled)throw Error('Расчёт отменён.');const added=(draft?.placementIds||[]).filter(id=>!byId[id]&&b.map?.[id]!=null),fresh=added.filter(id=>!lockedPositions[id]),existing=added.length?existingGraphPositions():null;await acceptSnapshots(b,a,'Excel · '+(draft?.name||rules.name));if(existing)preserveGraphPositions(existing);lastRaw={ver:b.ver,cur,prev};if(prefs.autoHistory){try{if(a?.observedAt)await saveHistorySnapshot(a);await saveHistorySnapshot(b)}catch(e){setStatus('Расчёт завершён, но история не сохранена: '+e.message)}}
+  rawDialog.close();if(fresh.length){draft.placementIds=[];beginPlacement(fresh)}else if(added.length){draft.placementIds=[];setMode('graph');focusBlock(added[0])}else{showRegistryAudit();if($('#rawAutoAI').checked&&aiConnected&&!aiRunning){$('#registryAuditDialog').close();openAuditAI();}}
  }catch(e){rawInfo.textContent='Ошибка: '+e.message+' · Данные не изменены.'}
  finally{rawActive=false;refreshRaw()}
 });
@@ -902,11 +938,13 @@ document.body.classList.toggle('inspector-pinned',!!prefs.pinInspector);$('#pinI
 // Optional local AI: only a deliberately constructed aggregate reaches the API.
 const AI=window.FlowLocalAI;
 let aiConnected=false,aiRunning=null,aiResult=null,aiChatScope=null,aiChatHistory=[],aiChatResetReason='';
-function aiContext(){
+const auditCache=new WeakMap();
+function registryAuditFor(s){if(!s||s.empty||s.demo)return null;if(!auditCache.has(s))auditCache.set(s,RegistryAudit.auditSummary(s));return auditCache.get(s)}
+function aiContext(full=false){
  if(!current||current.empty||!analysis||document.body.classList.contains('computing'))return null;
  const f=filterOptions();
  return AI.makeContext({
-  demo:!!current.demo,comparison:!singleMode,selected,
+  demo:!!current.demo,comparison:!singleMode,selected,limits:full?{blocks:Infinity,routes:Infinity}:{},
   filters:{active:f.sum>0||f.death!=='all'||f.cessions.size>0,death:f.death,minDebt:f.sum,cessionCount:f.cessions.size},
   blocks:nodes.map(n=>{
    const a=currentStats[n.id],b=previousStats[n.id];
@@ -918,6 +956,60 @@ function aiContext(){
   groups:singleMode?[]:[{name:'Подтверждённые переходы',count:analysis.cleanMoves},...comparisonGroups().map(([name,rows])=>({name,count:rows?.length||0})),{name:'Без смены блока (ID)',count:analysis.unchanged},{name:'Без ID (строк в обоих реестрах)',count:analysis.missing}]
  });
 }
+function aiSource(context){
+ const audit=registryAuditFor(current),prior=singleMode?null:registryAuditFor(previous);
+ if(!audit&&!prior&&context.blocks.length===context.blockCount&&context.routes.length===context.routeCount)return null;
+ return {full:aiContext(true),profile:RegistryAudit.safeProfile(audit),priorProfile:RegistryAudit.safeProfile(prior),statusChanges:RegistryAudit.compareStatuses(audit,prior)};
+}
+const auditQuestion='Проанализируй качество загруженного реестра целиком: ID, дубли, заполненность, форматы долга и дат, статусы и замечания к правилам. Что проверить в первую очередь?';
+function auditMetrics(a){return [['Строк',a.rows],['Столбцов',a.columnCount],['Строк без ID',a.missingId],['Повторяющихся ID',a.duplicateIds],['Лишних повторов ID',a.duplicateExtraRows],['Некорректных сумм (ячейки)',a.invalidMoney],['Некорректных дат (ячейки)',a.invalidDates],['Замечаний к правилам',a.ruleWarnings],...(a.statusRuleCheck?[['Рабочий статус вне условий =/список (строк)',a.outsideStatusRules]]:[])]}
+function columnFacts(c,total){
+ const out=[['Заполнено',total-c.empty],['Пусто',c.empty],['Числовых ячеек',c.numeric],['Текстовых ячеек',c.text],['Дат Excel',c.date],['Логических ячеек',c.boolean]];
+ if(c.kind==='money')out.push(['Сумма известных значений',c.sum],['Ошибки формата суммы',c.invalid],['Отрицательных сумм',c.negative],['Минимум',c.min],['Максимум',c.max]);
+ if(c.kind==='date')out.push(['Некорректный формат даты',c.invalid]);
+ if(c.kind==='category'){out.push(...c.knownCategories.map(([name,value])=>['Статус: '+name,value]),['Прочие значения (без раскрытия)',c.other]);if(c.uncovered!=null)out.push(['Вне перечисленных в правилах условий =/список',c.uncovered])}
+ return out.filter(r=>r[1]!=null);
+}
+function showRegistryAudit(){
+ const p=registryAuditFor(current),body=$('#registryAuditBody');body.replaceChildren();
+ const prior=singleMode?null:registryAuditFor(previous);
+ $('#auditAsk').disabled=!p;$('#auditExport').disabled=!p;
+ if(!p){body.append(element('p','audit-brief','Для этого снимка нет профиля исходного Excel. Откройте «Данные → Excel и правила» и рассчитайте исходный реестр.'));$('#registryAuditDialog').showModal();return}
+ body.append(element('p','audit-brief','Исходный Excel · '+(current.sheet?'лист «'+current.sheet+'» · ':'')+'все строки без фильтров. Проверка структуры выполнена локально.'));
+ const renderGrid=(a,title)=>{body.append(element('h3','audit-section',title));const grid=element('div','audit-grid');for(const [name,value] of auditMetrics(a)){const el=element('div','audit-metric'+(value&&name!=='Строк'&&name!=='Столбцов'?' warn':''));el.append(element('small','',name),element('strong','',fmt(value)));grid.append(el)}body.append(grid)};
+ renderGrid(p,'Текущий реестр');if(prior)renderGrid(prior,'Предыдущий реестр');
+ body.append(element('p','audit-brief','Столбцы с суммами и датами проверяются по известным форматам. Статусы вне условий =/список не обязательно ошибочны: другие условия могут распределять эти строки. Успешная проверка не гарантирует юридическую или фактическую корректность реестра.'));
+ const status=p.columns.find(c=>c.safeName==='Рабочий статус'),statusChanges=RegistryAudit.compareStatuses(p,prior);
+ if(status?.localValues?.length){
+  const d=element('details','audit-brief');d.append(element('summary','','Рабочие статусы · '+status.localValues.length+(status.localValuesComplete?' знач.':' или больше знач.')));
+  if(statusChanges)d.append(element('p','','Новые относительно предыдущего листа: '+fmt(statusChanges.count)+' значений, '+fmt(statusChanges.rows)+' строк.'));
+  const newNames=new Set((statusChanges?.added||[]).map(x=>x.name));
+  for(const x of status.localValues.slice(0,40))d.append(element('p','',x.name+' · '+fmt(x.count)+' строк'+(newNames.has(x.name)?' · новый':'')+(x.outsideRules?' · вне условий =/список':'') ));
+  if(status.localValues.length>40||!status.localValuesComplete)d.append(element('p','','Показаны первые 40 значений; при превышении 500 уникальных значений сравнение новых статусов недоступно.'));
+  d.append(element('p','','Значения показаны только локально. В Ollama не передаются произвольные названия статусов из файла.'));body.append(d);
+ }
+ body.append(element('h3','audit-section','Профиль всех столбцов'));
+ const scroll=element('div','audit-table-scroll'),table=element('table','audit-table'),head=element('thead'),row=element('tr');for(const x of ['Столбец','Заполнено','Пусто','Формат / вне правил'])row.append(element('th','',x));head.append(row);table.append(head);
+ const tbody=element('tbody');for(const c of p.columns){const tr=element('tr'),td=element('td'),b=element('button','audit-column-btn',c.name||c.code);b.type='button';b.title='Запросить анализ столбца у ИИ';b.addEventListener('click',()=>{$('#registryAuditDialog').close();openAuditAI('Проанализируй столбец '+c.code+': заполненность, типы данных и доступные агрегированные показатели. Что требуется проверить?')});td.append(b);tr.append(td,element('td','',fmt(p.rows-c.empty)),element('td','',fmt(c.empty)),element('td','',String(c.invalid||0)+(c.recognizedRules?' / '+fmt(c.uncovered):'')));tbody.append(tr)}table.append(tbody);scroll.append(table);body.append(scroll);
+ body.append(element('p','audit-brief','Нажмите название столбца, чтобы запросить его показатели у ИИ. Неизвестные названия и значения ячеек не передаются модели.'));
+ $('#registryAuditDialog').showModal();
+}
+function openAuditAI(question=auditQuestion){
+ if($('#aiPanel').hidden)aiOpen();
+ if(aiRunning)return;
+ $('#aiQuestion').value=question;
+ if(aiConnected)aiAsk(question===auditQuestion?'audit':'custom');else{$('#aiProgress').textContent='Подключите Ollama, затем нажмите «Спросить».';$('#aiConnect').focus()}
+}
+async function downloadRegistryAudit(){
+ const p=registryAuditFor(current);if(!p)return;
+ const profiles=[['Текущий',p],...(!singleMode&&registryAuditFor(previous)?[['Предыдущий',registryAuditFor(previous)]]:[])];
+ const sheets=profiles.flatMap(([period,a])=>[{name:period+' · сводка',rows:[['Показатель','Значение'],...auditMetrics(a),['Охват','Все строки листа без фильтров'],['Статусы вне условий','Не обязательно ошибка']]},{name:period+' · столбцы',rows:[['Код','Название','Строк','Заполнено','Пусто','Числа','Даты Excel','Текст','Логические','Ошибки формата','Известная сумма','Прочие статусы','Вне условий =/список'],...a.columns.map(c=>[c.code,c.name,a.rows,a.rows-c.empty,c.empty,c.numeric,c.date,c.text,c.boolean,c.invalid,c.sum??'',c.kind==='category'?c.other:'',c.recognizedRules?c.uncovered:''])]}]);
+ try{await W.exportXlsx(sheets,'NEON_FLOW_проверка_реестра.xlsx')}catch(e){setStatus('Ошибка выгрузки: '+e.message)}
+}
+$('#registryAuditBtn').addEventListener('click',()=>{$('#dataDialog').close();showRegistryAudit()});
+$('#aiAuditBtn').addEventListener('click',showRegistryAudit);
+$('#auditAsk').addEventListener('click',()=>{$('#registryAuditDialog').close();openAuditAI()});
+$('#auditExport').addEventListener('click',downloadRegistryAudit);
 function aiFresh(){return !!aiResult&&aiResult.job===computeJob&&aiResult.source===current&&aiResult.analysis===analysis}
 function aiRenderHistory(){
  const list=$('#aiHistory'),wrap=$('#aiHistoryWrap');list.replaceChildren();
@@ -954,6 +1046,7 @@ function aiUpdateScope(){
  $('#aiSend').disabled=!available||!aiConnected||!!aiRunning;
  $('#aiQuestion').disabled=!!aiRunning;
  $('#aiConnect').disabled=!!aiRunning;
+ $('#aiAuditBtn').disabled=!registryAuditFor(current)||!!aiRunning;
  $('#aiCancel').hidden=!aiRunning;
  for(const b of $$('[data-ai-prompt]'))b.disabled=!available||!aiConnected||!!aiRunning;
  if(aiResult){const stale=!aiFresh();$('#aiStale').hidden=!stale;$('#aiExport').disabled=stale||!!aiRunning;for(const b of $$('#aiFocusLinks button,#aiFacts button'))b.disabled=stale||!!aiRunning||viewEdit||linkMode;}
@@ -991,8 +1084,24 @@ function aiRenderFacts(){
  if(facts.partial)box.appendChild(element('p','ai-facts-note','Показана ограниченная выборка блоков и маршрутов, не вся схема.'));
  box.appendChild(element('p','ai-facts-note','Вход и выход состава блока ≠ подтверждённый переход. Направления показаны отдельно.'));
 }
+function queryFacts(c){
+ const rows=[];
+ if(c.registryQuality)rows.push(['Текущий лист · без фильтров',''],...auditMetrics(c.registryQuality));
+ if(c.previousRegistryQuality)rows.push(['Предыдущий лист · без фильтров',''],...auditMetrics(c.previousRegistryQuality));
+ if(c.statusChanges)rows.push(['Новых значений рабочего статуса',c.statusChanges.count],['Строк с новыми статусами',c.statusChanges.rows]);
+ for(const d of c.registryDetails||[]){rows.push([d.current.name+' · '+d.current.code,''],...columnFacts(d.current,c.registryQuality.rows));if(d.previous)rows.push(['Предыдущий лист · '+d.previous.name,''],...columnFacts(d.previous,c.previousRegistryQuality.rows))}
+ const names=AI.displayNames(c);
+ for(const d of c.routeTotals||[])rows.push([names.get(d.code)||d.code,''],['Подтверждённый вход по всем маршрутам',d.incoming],['Подтверждённый выход по всем маршрутам',d.outgoing],['Маршрутов показано / всего',d.shown+' / '+d.routeCount]);
+ for(const code of c.queriedBlocks||[]){const d=c.blocks.find(b=>b[0]===code);if(d)rows.push([names.get(code)||code,''],['Строк сейчас',d[5]??'Не рассчитано'],['Строк до',d[4]??'Нет данных'],['Известный долг',d[9]??'Нет данных'])}
+ return rows;
+}
+function renderQueryFacts(c,kind){
+ const box=$('#aiQueryFacts'),rows=queryFacts(c);box.replaceChildren();box.hidden=!rows.length;if(!rows.length)return;
+ const d=element('details','ai-query-summary');d.open=kind==='audit'||!!c.registryDetails?.length||!!c.routeTotals?.length;d.append(element('summary','','Проверенные данные по запросу'));
+ for(const [name,value] of rows){const row=element('p','',name+(value===''?'':': '+(typeof value==='number'?fmt(value):value)));if(value==='')row.style.fontWeight='700';d.append(row)}box.append(d)
+}
 function aiRenderResult(){
- const {context,reply,question}=aiResult;$('#aiResult').hidden=false;$('#aiEmpty').hidden=true;$('#aiAskedQuestion').textContent='Вы: '+question;aiRenderHistory();aiRenderFacts();
+ const {context,reply,question}=aiResult;$('#aiResult').hidden=false;$('#aiEmpty').hidden=true;$('#aiAskedQuestion').textContent='Вы: '+question;aiRenderHistory();aiRenderFacts();renderQueryFacts(context,aiResult.kind);
  $('#aiAnswer').textContent=reply?AI.readableAnswer(reply.answer,context):'Формируется локальное пояснение…';
  const links=$('#aiFocusLinks');links.replaceChildren();
  const titles=AI.displayNames(context);
@@ -1004,6 +1113,7 @@ function aiRenderResult(){
  const line=t=>{const el=document.createElement('div');el.textContent=t;evidence.appendChild(el)};
  line(context.type+' · '+(context.comparison?'два снимка':'один снимок')+' · '+(context.filters.active?'фильтры активны':'без фильтров')+'. Выбран: '+(titles.get(context.selected)||'—')+'.');
  line('Блоки '+context.blocks.length+' / '+context.blockCount+' · маршруты '+context.routes.length+' / '+context.routeCount+'. Если показана выборка, вывод относится только к ней.');
+ for(const [name,value] of queryFacts(context))line(name+(value===''?'':': '+(typeof value==='number'?fmt(value):value)));
  for(const [name,n] of context.totals)line(name+': '+fmt(n));
  for(const [code,name,parent,calculated,before,now,entered,left,previousDebt,debt,known,attention] of context.blocks){
   line((titles.get(code)||name)+' — '+(calculated?(before!=null?fmt(before)+' → ':'')+fmt(now)+' строк': 'не рассчитан')+
@@ -1024,14 +1134,15 @@ async function aiAsk(kind='custom'){
  const job=computeJob,source=current,capturedAnalysis=analysis;
  // Scope changes reset the conversation; selections within one calculation do not.
  if(!AI.sameScope(aiChatScope,job,source,capturedAnalysis)){aiChatHistory=[];aiChatScope={job,source,analysis:capturedAnalysis}}
- const prior=aiChatHistory.slice();aiChatResetReason='';
- const run=aiRun(180000,'chat');$('#aiProgress').textContent='Локальный анализ… На CPU может занять несколько минут.';aiStatus('Генерирую ответ…','busy');
- aiResult={context,reply:null,question,kind,job,source,analysis:capturedAnalysis};$('#aiQuestion').value='';aiRenderResult();$('#aiResult').scrollIntoView({block:'start',behavior:motionReduced()?'auto':'smooth'});
+ const prior=aiChatHistory.slice(),sourceQuery=aiSource(context);aiChatResetReason='';
+ const run=aiRun(sourceQuery?300000:180000,'chat');$('#aiProgress').textContent=sourceQuery?'Подбираю проверенные показатели для вопроса… На CPU может занять несколько минут.':'Локальный анализ… На CPU может занять несколько минут.';aiStatus('Генерирую ответ…','busy');
+ const initial=sourceQuery?AI.enrichContext(context,sourceQuery.full,sourceQuery.profile,sourceQuery.priorProfile,AI.matchPlan(question,sourceQuery.full,sourceQuery.profile),sourceQuery.statusChanges):context;
+ aiResult={context:initial,reply:null,question,kind,job,source,analysis:capturedAnalysis};$('#aiQuestion').value='';aiRenderResult();$('#aiResult').scrollIntoView({block:'start',behavior:motionReduced()?'auto':'smooth'});
  try{
-  const reply=await AI.ask(question,context,run.c.signal,undefined,prior);
+  const reply=await AI.ask(question,context,run.c.signal,undefined,prior,sourceQuery);
   if(run.c.signal.aborted||!aiFresh()||!AI.sameScope(aiChatScope,job,source,capturedAnalysis))throw Error('Отменено');
-  aiResult.reply=reply;
-  aiChatHistory=AI.addTurn(aiChatHistory,{question,answer:AI.readableAnswer(reply.answer,context),selection:AI.displayNames(context).get(context.selected)||'',focus:reply.focus});
+  aiResult.context=reply.context||context;aiResult.reply=reply;
+  aiChatHistory=AI.addTurn(aiChatHistory,{question,answer:AI.readableAnswer(reply.answer,aiResult.context),selection:AI.displayNames(aiResult.context).get(aiResult.context.selected)||'',focus:reply.focus});
   aiRenderResult();aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Ответ сохранён в диалоге. Можно задать уточнение.';
  }catch(e){
   if(AI.sameScope(aiChatScope,job,source,capturedAnalysis)){
@@ -1044,6 +1155,7 @@ async function aiDownload(){
  if(!aiFresh()||aiRunning)return;const {context:c,reply,question,kind}=aiResult,b=$('#aiExport'),names=AI.displayNames(c),facts=AI.buildFacts(c,kind);b.disabled=true;
  try{await W.exportXlsx([
   {name:'Анализ ИИ',rows:[['Показатель','Значение'],['Тип',c.type],['Сравнение',c.comparison?'Два снимка':'Один снимок'],['Блок',names.get(c.selected)||'—'],['Фильтры',c.filters.active?'Активны':'Не активны'],['Вопрос',question],['Пояснение Qwen3 4B',reply?AI.readableAnswer(reply.answer,c):'Не получено'],['Проверенная сводка из расчёта',''],...facts.metrics.map(m=>[m.name,m.value]),...facts.routes.map(r=>[r.fromName+' → '+r.toName,r.count]),...facts.issues.map(r=>[r.name,r.items.map(([n,v])=>n+(v==null?'':': '+v)).join('; ')]),['Примечание','Текст ИИ требует проверки. Подтверждённые переходы — между снимками, не журнал событий.'],['Охват блоков',c.blocks.length+' / '+c.blockCount],['Охват маршрутов',c.routes.length+' / '+c.routeCount],...c.totals.filter(([n])=>!facts.metrics.some(m=>m.name===n))]},
+  ...(queryFacts(c).length?[{name:'Данные по запросу',rows:[['Показатель','Значение'],...queryFacts(c)]}]:[]),
   {name:'Блоки',rows:[c.blockColumns,...c.blocks.map(r=>r.map((v,i)=>i===11?v.map(a=>a.join(': ')).join('; '):v===null?'':typeof v==='boolean'?(v?'Да':'Нет'):v))]},
   {name:'Переходы',rows:[['Из блока','В блок','Подтверждено ID'],...c.routes.map(r=>[names.get(r[0]),names.get(r[1]),r[2]])]}
  ],'NEON_FLOW_ИИ_аналитика.xlsx');$('#aiProgress').textContent='Отчёт Excel подготовлен.'}

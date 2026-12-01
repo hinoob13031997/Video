@@ -301,6 +301,7 @@ dialog .dialog-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-conte
 #comparison thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
 </style>
 <script src="vendor/xlsx.full.min.js?v=0.18.5-local"></script>
+<script src="registry-audit.js?v=4.13"></script>
 
 </head>
 <body>
@@ -414,6 +415,7 @@ dialog .dialog-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-conte
 <script>
 const localOnlyStorage = (()=>{const m=new Map(),editor=parent===window;return {getItem:k=>{if(editor){try{return window.localStorage.getItem("neon-editor-v4:"+k)}catch{}}return m.has(k)?m.get(k):null},setItem:(k,v)=>{m.set(k,String(v));if(editor){try{window.localStorage.setItem("neon-editor-v4:"+k,String(v))}catch{}}},removeItem:k=>{m.delete(k);if(editor){try{window.localStorage.removeItem("neon-editor-v4:"+k)}catch{}}}}})();
 let bridgeRequest=null,bridgeWithReasons=false;
+const registryRequirements=()=>N.flatMap(n=>(cfg[n.id]?.c||[]).map(c=>c.r).filter(Boolean));
 const reportBridge=message=>{if(bridgeRequest!==null&&parent!==window)parent.postMessage({type:"neon-raw-progress",request:bridgeRequest,message:String(message||"")},location.origin)};
 
 let W = 1120, H = 830, scale = 1, OX = 0, OY = 0, EW = 1120;
@@ -1598,18 +1600,21 @@ async function bigLoad(file, sheetName, ctx0) {
     loadProgress("Открываю большой файл…");
     const ctx = ctx0 || await bigOpen(file, progFn("Читаю словарь строк", true));
     loadProgress("Читаю файл…");
+    if(sheetName&&!ctx.sheets.some(s=>s.name===sheetName))throw Error("Выбранный лист отсутствует.");
     const sh = ctx.sheets.find(s => s.name === sheetName) || ctx.sheets.reduce((a, b) => b.size > a.size ? b : a);
     const want = neededColNames(), wantK = new Set([...want].flatMap(colKeys)), idKey = colKey(ID_COL), cessionColKey = colKey(CESSION_COL);
-    let cols = null, wantIdx = [], arrs = [], n = 0, idK = -1, cessionK = -1;
+    let cols = null, wantIdx = [], arrs = [], n = 0, idK = -1, cessionK = -1, audit=null;
     const idRaw = [], cessions = [];
     const memo = new Map();
     const t0 = performance.now();
     await forEachDataRow(file, ctx, sh.path, vals => {
       const used = {};
+      if(bridgeRequest!==null){const h=RegistryAudit.classify([Array.from(vals)]);if(h.type!=="registry"||h.duplicates.length)throw Error("Неверные или повторяющиеся заголовки реестра. Проверьте выбранный лист.");}
       cols = Array.from(vals, (v, i) => { let t = v == null || String(v).trim() === "" ? "Колонка " + (i + 1) : cleanHead(String(v).trim()); if (used[t]) { used[t]++; t = t + " (" + used[t] + ")"; } else used[t] = 1; return t; });
+      if(bridgeRequest!==null)audit=RegistryAudit.createProfile(cols,registryRequirements());
       cols.forEach((nm, i) => { if (want.has(nm) || wantK.has(colKey(nm))) { wantIdx.push(i); arrs.push([]); if (idK < 0 && colKey(nm) === idKey) idK = wantIdx.length - 1; if (cessionK < 0 && colKey(nm) === cessionColKey) cessionK = wantIdx.length - 1; } });
     }, (i, vals) => {
-      n++;
+      n++;if(audit)audit.add(vals);
       for (let k = 0; k < wantIdx.length; k++) {
         const v = vals[wantIdx[k]]; let r;
         if (typeof v === "string") { r = memo.get(v); if (r === undefined) { r = normStr(v); if (memo.size < 400000) memo.set(v, r); } }
@@ -1620,7 +1625,7 @@ async function bigLoad(file, sheetName, ctx0) {
       }
     }, progFn("Читаю файл:", true));
     if (!cols) throw new Error("лист пустой");
-    DATA = { file: file.name, f: file, big: true, ctx, cols, n, sheet: sh.name, sheets: ctx.sheets.map(s => s.name), loaded: new Set(wantIdx), rows: null, idRaw: idK >= 0 ? idRaw : null };
+    DATA = { file: file.name, f: file, big: true, ctx, cols, n, sheet: sh.name, sheets: ctx.sheets.map(s => s.name), loaded: new Set(wantIdx), rows: null, idRaw: idK >= 0 ? idRaw : null, registryAudit:audit?.finish()||null };
     NORM = []; STR = []; wantIdx.forEach((c, k) => NORM[c] = arrs[k]);
     assignCessions(cessionK < 0 ? null : cessions);
     paintCessions();
@@ -2057,6 +2062,7 @@ function pickSheet(wb, name) {
   const arr = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
   let h = arr.findIndex(r => r && r.some(v => v != null && String(v).trim() !== ""));
   if (h < 0) throw new Error("Лист пустой");
+  if(bridgeRequest!==null){const info=RegistryAudit.classify([Array.from(arr[h])]);if(info.type!=="registry"||info.duplicates.length)throw Error("Неверные или повторяющиеся заголовки реестра. Проверьте выбранный лист.");}
   const used = {};
   const cols = arr[h].map((v, i) => {
     let t = v == null || String(v).trim() === "" ? "Колонка " + (i + 1) : cleanHead(String(v).trim());
@@ -2069,6 +2075,7 @@ function pickSheet(wb, name) {
 function useSheet(name) {
   const { cols, rows } = pickSheet(DATA.wb, name);
   DATA.sheet = name; DATA.cols = cols; DATA.rows = rows;
+  if(bridgeRequest!==null){const audit=RegistryAudit.createProfile(cols,registryRequirements());for(const r of rows)audit.add(r);DATA.registryAudit=audit.finish();}
   buildCaches(); readCessions(); paintCessions(); recalc();
   setInfo([el("b", null, DATA.file), " · лист «" + name + "» · " + nf.format(rows.length) + " строк · " + cols.length + " колонок"].concat(missingNote() || []));
   $("#allBtn").disabled = false; $("#idsBtn").disabled = false;
@@ -2084,13 +2091,13 @@ function restoreFailedLoad(original, error) {
   if (DATA) ss.value = DATA.sheet;
   setStatus("Не удалось прочитать файл: " + (error.message || error), 8000);
 }
-async function loadFile(file) {
+async function loadFile(file,preferredSheet) {
   if (fileBusy || bigBusy || publishing) { setStatus("Дождитесь завершения чтения или публикации текущего файла", 3000); return; }
   fileBusy = true;
   const original = { data: DATA, norm: NORM, str: STR };
   const isX = /\.xls[xm]$/i.test(file.name);
   try {
-    if (isX && file.size > BIG_SIZE) { await bigLoad(file); return; }
+    if (isX && file.size > BIG_SIZE) { await bigLoad(file,preferredSheet); return; }
     if (typeof XLSX === "undefined") { setStatus("Не загрузилась библиотека чтения Excel", 5000); return; }
     loadProgress("Читаю файл…");
     await new Promise(r => setTimeout(r, 30));
@@ -2102,10 +2109,11 @@ async function loadFile(file) {
     const ss = $("#sheetSel"); ss.replaceChildren();
     wb.SheetNames.forEach(s => ss.appendChild(new Option(s, s)));
     ss.hidden = wb.SheetNames.length < 2;
-    useSheet(wb.SheetNames[0]);
+    if(preferredSheet&&!wb.SheetNames.includes(preferredSheet))throw Error("Выбранный лист отсутствует.");
+    useSheet(preferredSheet||wb.SheetNames[0]);
     setStatus("Файл загружен", 2500);
   } catch (e) {
-    if (isX && file.size > 3 * 1024 * 1024 && DATA === original.data) { await bigLoad(file); return; }
+    if (isX && file.size > 3 * 1024 * 1024 && DATA === original.data) { await bigLoad(file,preferredSheet); return; }
     restoreFailedLoad(original, e);
   } finally { fileBusy = false; loadProgress(); }
 }
@@ -3326,7 +3334,7 @@ window.addEventListener("message",async e=>{
     const result=m.rulesConfig?(applySaved(m.rulesConfig),{warns:[],missing:[]}):await loadRulesFile(m.rules);
     if(!result)throw Error("Таблица правил не применена.");
     reportBridge("Читаю реестр "+m.registry.name+"…");
-    await loadFile(m.registry);
+    await loadFile(m.registry,m.sheet);
     if(!DATA||DATA.shared||DATA.f!==m.registry)throw Error("Реестр не прочитан. "+(statusEl.textContent||""));
     const missing=missingRuleCols(), missingNames=Object.keys(missing);
     if(missingNames.length)throw Error("В реестре отсутствуют колонки из правил: "+missingNames.join("; ")+". Расчёт остановлен, чтобы не показать неверные цифры.");
@@ -3336,6 +3344,7 @@ window.addEventListener("message",async e=>{
     await tick();
     bridgeWithReasons=!!m.reasons; if(bridgeWithReasons)reportBridge("Формирую причины непопадания…"); const s=buildShared();
     s.nodesMeta=N.map(n=>({id:n.id,p:n.p||null,t:n.t,x:n.x,y:n.y,w:n.w,k:n.k,rule:(cfg[n.id]?.c||[]).map(r=>r.t).filter(Boolean).join(" · "),q:!!cfg[n.id]?.q?.length,parents:parentsOf(n.id),bases:basesOf(n.id),extra:linksOf(n.id),returns:retsOf(n.id),criteria:(cfg[n.id]?.c||[]).map(x=>({text:x.t,rule:x.r})),logic:cfg[n.id]?.l||"and",subtract:cfg[n.id]?.sub||[],from:cfg[n.id]?.from||""}));
+    if(DATA.registryAudit)s.registryAudit={...DATA.registryAudit,ruleWarnings:(result.warns||[]).length+(result.missing||[]).length};
     s.rulesName=m.rulesConfig?(m.rulesName||"Локальные правила"):m.rules.name;
     s.rulesConfig=JSON.parse(JSON.stringify(cfg));s.rulesColumns=DATA.cols.slice();
     s.warning=[...(result.warns||[]),...((result.missing||[]).length?["Блоки без строк в таблице (остались прежними): "+result.missing.join(", ")]:[])].join(" · ");

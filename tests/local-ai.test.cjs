@@ -110,7 +110,7 @@ test('memory lifetime is tied to exact snapshot and recompute generation; not se
  assert.equal(AI.sameScope(null,1,source,analysis),false);
  const js=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8'),chunk=js.slice(js.indexOf('// Optional local AI:'),js.indexOf('startEmpty();\n})();'));
  assert.match(chunk,/aiChatHistory=\[\];aiResult=null/);
- assert.match(chunk,/AI\.ask\(question,context,run\.c\.signal,undefined,prior\)/);
+ assert.match(chunk,/AI\.ask\(question,context,run\.c\.signal,undefined,prior,sourceQuery\)/);
  assert.match(chunk,/aiChatHistory=AI\.addTurn/);
  assert.doesNotMatch(chunk,/sessionStorage|localStorage|indexedDB/);
 });
