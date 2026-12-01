@@ -239,3 +239,7 @@ body[data-mode=compare] .node[data-card-color].connection-in:not(.flight):not(.s
 .audit-table-scroll{max-height:300px;overflow:auto;border:1px solid #344150;border-radius:8px}.audit-table{width:100%;border-collapse:collapse;font-size:12px}.audit-table th,.audit-table td{padding:7px 8px;text-align:left;border-bottom:1px solid #303a47;overflow-wrap:anywhere}.audit-table th{position:sticky;top:0;background:#242d38;z-index:1}.audit-table td:not(:first-child){font-variant-numeric:tabular-nums}
 .audit-column-btn{background:transparent;color:#a9d0f9;text-align:left;border:0;padding:0;cursor:pointer;font:inherit}.audit-column-btn:hover{text-decoration:underline}
 .ai-upload-btn{width:100%;margin:7px 0;text-align:left;color:#c4b8ed}.ai-query-summary{margin:10px 0;border:1px solid #42465c;border-radius:10px;padding:10px;background:#1d2330}.ai-query-summary p{margin:5px 0;font-size:12px;line-height:1.55}.ai-query-summary h4{margin:0 0 5px;color:#c5b6ec}
+
+/* Keep audit actions visible without scrolling through the full column profile. */
+#registryAuditDialog .audit-actions{margin:0;padding:12px 20px;border-bottom:1px solid var(--outline);background:var(--surface)}
+#registryAuditDialog .modal-body{max-height:min(67dvh,calc(90dvh - 140px))}
