@@ -901,7 +901,7 @@ document.body.classList.toggle('inspector-pinned',!!prefs.pinInspector);$('#pinI
 
 // Optional local AI: only a deliberately constructed aggregate reaches the API.
 const AI=window.FlowLocalAI;
-let aiConnected=false,aiRunning=null,aiResult=null;
+let aiConnected=false,aiRunning=null,aiResult=null,aiChatScope=null,aiChatHistory=[],aiChatResetReason='';
 function aiContext(){
  if(!current||current.empty||!analysis||document.body.classList.contains('computing'))return null;
  const f=filterOptions();
@@ -919,8 +919,36 @@ function aiContext(){
  });
 }
 function aiFresh(){return !!aiResult&&aiResult.job===computeJob&&aiResult.source===current&&aiResult.analysis===analysis}
+function aiRenderHistory(){
+ const list=$('#aiHistory'),wrap=$('#aiHistoryWrap');list.replaceChildren();
+ // The latest successful turn is already in the result card. Show older turns separately.
+ const past=aiResult?.reply&&aiChatHistory.length?aiChatHistory.slice(0,-1):aiChatHistory;
+ wrap.hidden=!past.length;$('#aiHistoryTitle').textContent='Предыдущие сообщения · '+past.length;
+ for(const turn of past){
+  const block=document.createElement('article');block.className='ai-history-turn';
+  const make=(cls,t)=>{const e=document.createElement('div');e.className=cls;e.textContent=t;return e};
+  block.append(make('ai-history-by','Вы'+(turn.selection?' · '+turn.selection:'')),make('ai-history-q',turn.question),make('ai-history-by','ИИ · пояснение'),make('ai-history-a',turn.answer));list.appendChild(block);
+ }
+}
+function aiSyncConversation(){
+ if(!aiChatScope||AI.sameScope(aiChatScope,computeJob,current,analysis))return;
+ aiChatScope=null;aiChatHistory=[];aiResult=null;aiChatResetReason='Данные или фильтры изменились · начат новый диалог';
+ if(aiRunning?.type==='chat')aiRunning.c.abort();
+ $('#aiResult').hidden=true;$('#aiEmpty').hidden=false;$('#aiEmpty p').textContent='Данные изменились. Задайте вопрос по новой выборке.';$('#aiQuestion').value='';aiRenderHistory();
+}
+function aiNewChat(){
+ if(aiRunning)return;aiChatHistory=[];aiChatScope=null;aiResult=null;aiChatResetReason='';
+ $('#aiResult').hidden=true;$('#aiEmpty').hidden=false;$('#aiEmpty p').textContent=aiConnected?'Новый диалог. Задайте первый вопрос.':'Подключите Ollama и задайте вопрос.';
+ $('#aiQuestion').value='';$('#aiProgress').textContent='История диалога очищена.';$('#aiHistoryWrap').open=false;aiRenderHistory();aiUpdateScope();$('#aiQuestion').focus();
+}
+function aiMemoryLabel(){
+ const recent=AI.historyMessages(aiChatHistory).length/2;
+ $('#aiMemoryStatus').textContent=aiChatHistory.length?'Сообщений в истории: '+(aiChatHistory.length*2)+' · в контексте: '+recent+' пар':(aiChatResetReason||'Новый диалог · без истории');
+ $('#aiNewChat').disabled=!!aiRunning||(!aiChatHistory.length&&!aiResult);
+}
+
 function aiUpdateScope(){
- if($('#aiPanel').hidden)return;
+ aiSyncConversation();if($('#aiPanel').hidden)return;aiMemoryLabel();
  const available=!!current&&!current.empty&&!!analysis&&!document.body.classList.contains('computing');
  $('#aiScope').textContent=available?(current.demo?'Демо':'Рабочие данные')+' · '+(singleMode?'один реестр':'сравнение')+' · '+blockLabel(selected):'Загрузите и рассчитайте реестр или демо';
  $('#aiSend').disabled=!available||!aiConnected||!!aiRunning;
@@ -931,9 +959,9 @@ function aiUpdateScope(){
  if(aiResult){const stale=!aiFresh();$('#aiStale').hidden=!stale;$('#aiExport').disabled=stale||!!aiRunning;for(const b of $$('#aiFocusLinks button,#aiFacts button'))b.disabled=stale||!!aiRunning||viewEdit||linkMode;}
 }
 function aiStatus(text,state){const el=$('#aiStatus');el.textContent=text;el.dataset.state=state;$('#aiConnect').textContent=aiConnected?'Проверить':'Подключить'}
-function aiRun(timeout){const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeout);aiRunning={c,timer};aiUpdateScope();return aiRunning}
+function aiRun(timeout,type='chat'){const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeout);aiRunning={c,timer,type};aiUpdateScope();return aiRunning}
 function aiDone(run){clearTimeout(run.timer);if(aiRunning===run)aiRunning=null;aiUpdateScope()}
-function aiOpen(){const panel=$('#aiPanel');if(!panel.hidden){aiClose();return}panel.hidden=false;$('#aiBtn').setAttribute('aria-expanded','true');$('#inspector').classList.remove('open');aiUpdateScope();$('#aiConnect').focus()}
+function aiOpen(){const panel=$('#aiPanel');if(!panel.hidden){aiClose();return}panel.hidden=false;$('#aiBtn').setAttribute('aria-expanded','true');$('#inspector').classList.remove('open');aiUpdateScope();aiRenderHistory();(aiConnected?$('#aiQuestion'):$('#aiConnect')).focus()}
 function aiClose(){if(aiRunning)aiRunning.c.abort();$('#aiPanel').hidden=true;$('#aiBtn').setAttribute('aria-expanded','false');$('#aiBtn').focus()}
 function aiShowBlock(code){
  if(!aiFresh()||!Object.hasOwn(byId,code)||viewEdit||linkMode||aiRunning)return;
@@ -964,7 +992,7 @@ function aiRenderFacts(){
  box.appendChild(element('p','ai-facts-note','Вход и выход состава блока ≠ подтверждённый переход. Направления показаны отдельно.'));
 }
 function aiRenderResult(){
- const {context,reply}=aiResult;$('#aiResult').hidden=false;$('#aiEmpty').hidden=true;aiRenderFacts();
+ const {context,reply,question}=aiResult;$('#aiResult').hidden=false;$('#aiEmpty').hidden=true;$('#aiAskedQuestion').textContent='Вы: '+question;aiRenderHistory();aiRenderFacts();
  $('#aiAnswer').textContent=reply?AI.readableAnswer(reply.answer,context):'Формируется локальное пояснение…';
  const links=$('#aiFocusLinks');links.replaceChildren();
  const titles=AI.displayNames(context);
@@ -986,20 +1014,31 @@ function aiRenderResult(){
  aiUpdateScope();
 }
 async function aiConnect(){
- if(aiRunning)return;const run=aiRun(20000);aiConnected=false;aiStatus('Проверяю локальную модель…','busy');$('#aiProgress').textContent='Подключение…';
+ if(aiRunning)return;const run=aiRun(20000,'connect');aiConnected=false;aiStatus('Проверяю локальную модель…','busy');$('#aiProgress').textContent='Подключение…';
  try{await AI.check(run.c.signal);if(run.c.signal.aborted)throw Error('Отменено');aiConnected=true;aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Готово. Задайте вопрос.';$('#aiEmpty p').textContent='Модель подключена. Выберите быстрый вопрос или напишите свой.'}
  catch(e){aiStatus(run.c.signal.aborted?'Подключение отменено или истекло':'Не подключён','error');$('#aiProgress').textContent=run.c.signal.aborted?'Повторите проверку.':e.message;$('#aiPanel .ai-setup').open=true}
  finally{aiDone(run)}
 }
 async function aiAsk(kind='custom'){
- const context=aiContext(),question=$('#aiQuestion').value.trim();if(!aiConnected||aiRunning||!context||!question)return;
+ aiSyncConversation();const context=aiContext(),question=$('#aiQuestion').value.trim();if(!aiConnected||aiRunning||!context||!question)return;
  const job=computeJob,source=current,capturedAnalysis=analysis;
- const run=aiRun(180000);$('#aiProgress').textContent='Локальный анализ… На CPU может занять несколько минут.';aiStatus('Генерирую ответ…','busy');aiResult={context,reply:null,question,kind,job,source,analysis:capturedAnalysis};aiRenderResult();$('#aiResult').scrollIntoView({block:'start',behavior:'smooth'});
+ // Scope changes reset the conversation; selections within one calculation do not.
+ if(!AI.sameScope(aiChatScope,job,source,capturedAnalysis)){aiChatHistory=[];aiChatScope={job,source,analysis:capturedAnalysis}}
+ const prior=aiChatHistory.slice();aiChatResetReason='';
+ const run=aiRun(180000,'chat');$('#aiProgress').textContent='Локальный анализ… На CPU может занять несколько минут.';aiStatus('Генерирую ответ…','busy');
+ aiResult={context,reply:null,question,kind,job,source,analysis:capturedAnalysis};$('#aiQuestion').value='';aiRenderResult();$('#aiResult').scrollIntoView({block:'start',behavior:motionReduced()?'auto':'smooth'});
  try{
-  const reply=await AI.ask(question,context,run.c.signal);if(run.c.signal.aborted)throw Error('Отменено');
-  aiResult.reply=reply;aiRenderResult();aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Ответ сформирован. Сверьте выводы с цифрами.';
- }catch(e){if(!run.c.signal.aborted){aiStatus('Ошибка запроса','error');$('#aiProgress').textContent=e.message}else{aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Запрос отменён или истекло время ожидания.'}$('#aiAnswer').textContent='Пояснение не получено. Проверенные показатели выше доступны независимо от модели.'}
- finally{aiDone(run)}
+  const reply=await AI.ask(question,context,run.c.signal,undefined,prior);
+  if(run.c.signal.aborted||!aiFresh()||!AI.sameScope(aiChatScope,job,source,capturedAnalysis))throw Error('Отменено');
+  aiResult.reply=reply;
+  aiChatHistory=AI.addTurn(aiChatHistory,{question,answer:AI.readableAnswer(reply.answer,context),selection:AI.displayNames(context).get(context.selected)||'',focus:reply.focus});
+  aiRenderResult();aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Ответ сохранён в диалоге. Можно задать уточнение.';
+ }catch(e){
+  if(AI.sameScope(aiChatScope,job,source,capturedAnalysis)){
+   if(!run.c.signal.aborted){aiStatus('Ошибка запроса','error');$('#aiProgress').textContent=e.message}else{aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Запрос отменён или истекло время ожидания.'}
+   $('#aiAnswer').textContent='Пояснение не получено. Проверенные показатели выше доступны независимо от модели.';$('#aiQuestion').value=question;
+  }else{aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Данные изменились. Начните новый диалог.'}
+ }finally{aiDone(run)}
 }
 async function aiDownload(){
  if(!aiFresh()||aiRunning)return;const {context:c,reply,question,kind}=aiResult,b=$('#aiExport'),names=AI.displayNames(c),facts=AI.buildFacts(c,kind);b.disabled=true;
@@ -1010,8 +1049,8 @@ async function aiDownload(){
  ],'NEON_FLOW_ИИ_аналитика.xlsx');$('#aiProgress').textContent='Отчёт Excel подготовлен.'}
  catch(e){$('#aiProgress').textContent='Ошибка Excel: '+e.message}finally{aiUpdateScope()}
 }
-$('#aiBtn').addEventListener('click',aiOpen);$('#aiClose').addEventListener('click',aiClose);$('#aiConnect').addEventListener('click',aiConnect);
-$('#aiForm').addEventListener('submit',e=>{e.preventDefault();aiAsk()});$('#aiCancel').addEventListener('click',()=>aiRunning?.c.abort());$('#aiExport').addEventListener('click',aiDownload);
+$('#aiNewChat').addEventListener('click',aiNewChat);$('#aiBtn').addEventListener('click',aiOpen);$('#aiClose').addEventListener('click',aiClose);$('#aiConnect').addEventListener('click',aiConnect);
+$('#aiForm').addEventListener('submit',e=>{e.preventDefault();aiAsk()});$('#aiQuestion').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('#aiSend').disabled&&e.target.value.trim())$('#aiForm').requestSubmit()}});$('#aiCancel').addEventListener('click',()=>aiRunning?.c.abort());$('#aiExport').addEventListener('click',aiDownload);
 for(const b of $$('[data-ai-prompt]'))b.addEventListener('click',()=>{$('#aiQuestion').value=b.dataset.aiPrompt;aiAsk(b.dataset.aiKind)});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#aiPanel').hidden){aiClose()}});
 

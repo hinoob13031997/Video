@@ -25,7 +25,7 @@ test('context caps size and prioritizes selected and root blocks',()=>{
  const blocks=Array.from({length:200},(_,i)=>({code:'b'+i,name:'Test',calculated:true,now:i})).concat({code:'root',name:'Все должники',calculated:true,now:1});
  const c=AI.makeContext({blocks,selected:'b0'});assert.equal(c.blocks.length,75);assert.equal(c.blockCount,201);assert.equal(c.blocks[0][0],'b0');assert.equal(c.blocks[1][0],'root');
 });
-test('request disables thinking, cloud choices, tools and conversation history',()=>{
+test('request without prior turns disables thinking, cloud choices and tools',()=>{
  const body=AI.requestBody('Вопрос',fixture());assert.equal(body.model,'qwen3:4b');assert.equal(body.think,false);assert.equal(body.stream,false);assert.equal(body.messages.length,2);
  assert.equal(body.tools,undefined);assert.equal(body.format.additionalProperties,false);assert.doesNotMatch(JSON.stringify(body),/SECRET/);
  assert.throws(()=>AI.requestBody('x'.repeat(1201),fixture()),/1200/);
@@ -75,4 +75,42 @@ test('readable answer resolves internal codes, separates opposite directions and
 });
 test('attention shows verified problem indicators instead of unrelated routes',()=>{
  const f=AI.buildFacts(fixture(),'attention');assert.equal(f.routes.length,0);assert.equal(f.issues.length,1);assert.equal(f.metrics[0].value,1);assert.equal(f.issues[0].code,'A');
+});
+test('follow-up request carries complete recent turns and current authoritative summary',async()=>{
+ const context=fixture(),calls=[];
+ const fake=async(url,opts)=>{if(url.endsWith('tags'))return {ok:true,json:async()=>({models:[{model:'qwen3:4b',size:2500000000}]})};
+  const body=JSON.parse(opts.body);calls.push(body);return {ok:true,json:async()=>({message:{content:JSON.stringify({answer:calls.length===1?'Проверьте блок Отказ':'В Отказе было 144, стало 157',focus:['A']})},done:true})}};
+ const first=await AI.ask('Какой блок проверить?',context,undefined,fake);
+ const chat=AI.addTurn([],{question:'Какой блок проверить?',answer:first.answer,selection:'Отказ',focus:first.focus,ids:['SECRET_ID']});
+ await AI.ask('Почему именно он?',context,undefined,fake,chat);
+ assert.deepEqual(calls[0].messages.map(m=>m.role),['system','user']);
+ assert.deepEqual(calls[1].messages.map(m=>m.role),['system','user','assistant','user']);
+ assert.match(calls[1].messages[1].content,/Какой блок проверить\?/);
+ assert.match(calls[1].messages[1].content,/Выбранный блок при этом вопросе: Отказ/);
+ assert.equal(JSON.parse(calls[1].messages[2].content).answer,first.answer);
+ assert.deepEqual(JSON.parse(calls[1].messages[2].content).focus,['A']);
+ assert.match(calls[1].messages[3].content,/Почему именно он\?/);assert.match(calls[1].messages[3].content,/157/);
+ assert.doesNotMatch(JSON.stringify(calls[1]),/SECRET_ID/);
+});
+test('conversation memory is bounded by recent complete turns, size, and role allowlist',()=>{
+ let history=[];
+ for(let i=0;i<30;i++)history=AI.addTurn(history,{question:'q'+i,answer:'a'+i,focus:['A'],role:'system'});
+ assert.equal(history.length,20);assert.equal(history[0].question,'q10');
+ let messages=AI.historyMessages(history);assert.equal(messages.length,12);assert.equal(messages[0].content,'q24');assert.equal(messages.at(-2).content,'q29');
+ assert.deepEqual(new Set(messages.map(m=>m.role)),new Set(['user','assistant']));
+ history=Array.from({length:6},(_,i)=>({question:'q'+i+'x'.repeat(1170),answer:'a'.repeat(5000),selection:'b'.repeat(150),focus:['A']}));
+ messages=AI.historyMessages(history);assert.ok(messages.length>=2&&messages.length%2===0);
+ assert.ok(messages.reduce((s,m)=>s+m.content.length,0)<=4500);assert.match(messages.at(-2).content,/q5/);
+ assert.equal(AI.historyMessages([{question:'q',answer:''}]).length,0);
+});
+test('memory lifetime is tied to exact snapshot and recompute generation; not selected block',()=>{
+ const source={},analysis={},scope={job:1,source,analysis};
+ assert.equal(AI.sameScope(scope,1,source,analysis),true);assert.equal(AI.sameScope(scope,2,source,analysis),false);
+ assert.equal(AI.sameScope(scope,1,{},analysis),false);assert.equal(AI.sameScope(scope,1,source,{}),false);
+ assert.equal(AI.sameScope(null,1,source,analysis),false);
+ const js=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8'),chunk=js.slice(js.indexOf('// Optional local AI:'),js.indexOf('startEmpty();\n})();'));
+ assert.match(chunk,/aiChatHistory=\[\];aiResult=null/);
+ assert.match(chunk,/AI\.ask\(question,context,run\.c\.signal,undefined,prior\)/);
+ assert.match(chunk,/aiChatHistory=AI\.addTurn/);
+ assert.doesNotMatch(chunk,/sessionStorage|localStorage|indexedDB/);
 });
