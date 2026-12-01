@@ -593,8 +593,8 @@ function snapshotFromRows(rows,fileName){const head=rows.findIndex(r=>r&&r.some(
 async function readInput(file){const lower=file.name.toLowerCase();let raw;if(lower.endsWith('.bin')){if(typeof DecompressionStream==='undefined')throw Error('Браузер не поддерживает распаковку gzip');const bytes=await file.arrayBuffer();const text=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();raw=JSON.parse(text)}else if(lower.endsWith('.json'))raw=JSON.parse(await file.text());else if(lower.endsWith('.csv'))raw=snapshotFromRows(parseCSV((await file.text()).replace(/^\ufeff/,'')),file.name);else if(lower.endsWith('.xlsx'))raw=snapshotFromRows(await parseXlsx(file),file.name);else throw Error('Поддерживаются .bin, .json, .csv, .xlsx');
  if(validSnap(raw))return{snapshot:raw,previous:validSnap(raw.previous)?raw.previous:null};if(validSnap(raw.current))return{snapshot:raw.current,previous:validSnap(raw.previous)?raw.previous:null};throw Error('Неверная структура публикации: нужны ids, map, sets');}
 let imported={old:null,new:null};async function loadChoice(file,which){const textEl=$(which==='old'?'#priorInfo':'#currentInfo');const loading=$('#loadInfo');loading.textContent='Чтение: '+file.name+'…';$('#applyFiles').disabled=true;try{const result=await readInput(file);imported[which]=result;textEl.textContent=`✓ ${file.name} · ${fmt(result.snapshot.n)} строк${result.previous?' · есть предыдущая публикация':''}${result.snapshot.warning?' · '+result.snapshot.warning:''}`;loading.textContent='Файл обработан локально.';$('#applyFiles').disabled=!(imported.new||imported.old)}catch(e){imported[which]=null;textEl.textContent='Ошибка: '+e.message;loading.textContent='Данные не изменены';$('#applyFiles').disabled=!(imported.new||imported.old)}}
-async function applyImports(){try{const cur=imported.new?.snapshot||imported.old?.snapshot;const prev=imported.old&&imported.new?imported.old.snapshot:imported.new?.previous||imported.old?.previous;if(!cur)throw Error('Выберите текущий снимок.');await acceptSnapshots(cur,prev,'Загруженные снимки');$('#uploadDialog').close();}catch(e){$('#loadInfo').textContent='Ошибка сравнения: '+e.message}}
-async function recompute(reset=false){if(!previous||!current)return;const start=performance.now(),job=++computeJob;aiUpdateScope();maskCache.clear();distributionCache.clear();attentionDiagnostics=[];attentionChecked=false;attentionChecking=false;attentionError='';if(current.n+(singleMode?0:previous.n)>=100000&&typeof Worker!=='undefined'){document.body.classList.add('computing');aiUpdateScope();setStatus('Сравнение и статистика · локальный фоновый поток…');try{const r=await runAnalysis('compare',{current:W.cleanSnapshot(current),previous:singleMode?null:W.cleanSnapshot(previous),ids:nodeIds.slice(),opts:filterOptions()});if(job!==computeJob)return;currentStats=r.currentStats;previousStats=r.previousStats;analysis=r.analysis}catch(e){if(job!==computeJob)return;setStatus('Ошибка фонового расчёта: '+e.message);throw e}finally{if(job===computeJob){document.body.classList.remove('computing');aiUpdateScope()}}}else{currentStats=W.allStats(current,masksFor(current),nodeIds);previousStats=previous===current?currentStats:W.allStats(previous,masksFor(previous),nodeIds);analysis=singleMode?emptySingleAnalysis(current):analyze(previous,current);}indexCategoryCounts();if(reset)flowIndex=0;syncFlows();renderDiagram(reset);if(reset&&display==='compare')fitZoom();renderInspector();updateDataSummary();if(current.empty){setStatus('Загрузите реестр для начала работы.');return}if(singleMode){setStatus('Текущий реестр рассчитан локально · '+fmt(current.n)+' строк · '+(rawWarnings?'Предупреждения: '+rawWarnings:'для сравнения загрузите предыдущий реестр'));return;}setStatus(`${current.demo?'Демо':'Реальные наборы'} · ${fmt(analysis.cleanMoves)} однозначных изменений · ${fmt(analysis.ambiguous)} неоднозначных · ${fmt(analysis.ruleAffected)} затронуты правилами · дублей ID исключено ${fmt(analysis.skipped)} · обработано за ${((performance.now()-start)/1000).toFixed(1)} с`)}
+async function applyImports(){try{const cur=imported.new?.snapshot||imported.old?.snapshot;const prev=imported.old&&imported.new?imported.old.snapshot:imported.new?.previous||imported.old?.previous;if(!cur)throw Error('Выберите текущий снимок.');await acceptSnapshots(cur,prev,'Загруженные снимки');await autoSaveHistory(current,singleMode?null:previous);$('#uploadDialog').close();}catch(e){$('#loadInfo').textContent='Ошибка сравнения: '+e.message}}
+async function recompute(reset=false){if(!previous||!current)return;const start=performance.now(),job=++computeJob;aiUpdateScope();maskCache.clear();distributionCache.clear();attentionAbort?.abort();attentionAbort=null;attentionDiagnostics=[];attentionPromise=null;attentionChecked=false;attentionChecking=false;attentionError='';if(current.n+(singleMode?0:previous.n)>=100000&&typeof Worker!=='undefined'){document.body.classList.add('computing');aiUpdateScope();setStatus('Сравнение и статистика · локальный фоновый поток…');try{const r=await runAnalysis('compare',{current:W.cleanSnapshot(current),previous:singleMode?null:W.cleanSnapshot(previous),ids:nodeIds.slice(),opts:filterOptions()});if(job!==computeJob)return;currentStats=r.currentStats;previousStats=r.previousStats;analysis=r.analysis}catch(e){if(job!==computeJob)return;setStatus('Ошибка фонового расчёта: '+e.message);throw e}finally{if(job===computeJob){document.body.classList.remove('computing');aiUpdateScope()}}}else{currentStats=W.allStats(current,masksFor(current),nodeIds);previousStats=previous===current?currentStats:W.allStats(previous,masksFor(previous),nodeIds);analysis=singleMode?emptySingleAnalysis(current):analyze(previous,current);}indexCategoryCounts();if(reset)flowIndex=0;syncFlows();renderDiagram(reset);if(reset&&display==='compare')fitZoom();renderInspector();updateDataSummary();if(!current.empty)void checkAttention();if(current.empty){setStatus('Загрузите реестр для начала работы.');return}if(singleMode){setStatus('Текущий реестр рассчитан локально · '+fmt(current.n)+' строк · '+(rawWarnings?'Предупреждения: '+rawWarnings:'для сравнения загрузите предыдущий реестр'));return;}setStatus(`${current.demo?'Демо':'Реальные наборы'} · ${fmt(analysis.cleanMoves)} однозначных изменений · ${fmt(analysis.ambiguous)} неоднозначных · ${fmt(analysis.ruleAffected)} затронуты правилами · дублей ID исключено ${fmt(analysis.skipped)} · обработано за ${((performance.now()-start)/1000).toFixed(1)} с`)}
 let timer=null;function turnDemo(){cancelPlacement(false);spotlightOn=false;linkMode=false;linkFrom=null;attentionOpen=false;mapView='count';$('#mapView').value='count';singleMode=false;rawWarnings='';playing=!motionReduced();focusOnly=false;activeRouteKey=null;setSchema();const pair=makeDemo();previous=prepareSnapshot(pair[0]);current=prepareSnapshot(pair[1]);$('#welcome').hidden=true;$('#minAmt').value='';$('#deathFilter').value='all';cessionSelected.clear();restoreLayout();syncCompareControls();$('#sourceLabel').textContent='Демо · условные данные';display='vertical';branch='all';collapsed=false;$('#branchMobile').value='all';setBranchButtons();setModeButtons();recompute(true)}
 $$('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
 function chooseBranch(value){branch=value;saveViewSoon();$('#branchMobile').value=value;setBranchButtons();flowIndex=0;syncFlows();highlight();if(display==='compare'){activeRouteKey=null;showFlow();fitZoom();return}const p=viewPositions[value==='all'?'root':value];if(p)board.scrollTo({left:Math.max(0,p.x*scale-board.clientWidth/2),top:Math.max(0,(p.y-22)*scale),behavior:'smooth'});}
@@ -605,23 +605,51 @@ $('#zoomIn').addEventListener('click',()=>{pauseForManualNavigation();zoomAt(sca
 $('#playBtn').addEventListener('click',()=>{playing=!playing;showFlow()});$('#liveLinksBtn').addEventListener('click',()=>{liveLinks=!liveLinks;highlight()});$('#motionSpeed').addEventListener('change',e=>{motionSpeed=Math.max(.7,Math.min(2,Number(e.target.value)||1));showFlow()});$('#focusFlows').addEventListener('click',()=>{focusOnly=!focusOnly;activeRouteKey=null;showFlow()});$('#routesBtn').addEventListener('click',openRoutes);$('#inspectToggle').addEventListener('click',()=>$('#inspector').classList.toggle('open'));
 $('#routeSearch').addEventListener('input',renderRouteList);
 $('#summaryDownload').addEventListener('click',downloadChangeSummary);$('#summaryDownloadModal').addEventListener('click',downloadChangeSummary);$('#exportBtn').addEventListener('click',exportAll);$('#detailsCsv').addEventListener('click',()=>downloadRows(detailFiltered.map(enrichRow),'NEON_FLOW_детали.csv'));$('#closeInspector').addEventListener('click',()=>$('#inspector').classList.remove('open'));
-$('#loadBtn').addEventListener('click',()=>{$('#dataDialog').close();$('#uploadDialog').showModal()});$('#choosePrior').addEventListener('click',()=>$('#priorFile').click());$('#chooseCurrent').addEventListener('click',()=>$('#currentFile').click());$('#priorFile').addEventListener('change',e=>{if(e.target.files[0])loadChoice(e.target.files[0],'old')});$('#currentFile').addEventListener('change',e=>{if(e.target.files[0])loadChoice(e.target.files[0],'new')});$('#applyFiles').addEventListener('click',applyImports);$('#demoBtn').addEventListener('click',()=>{$('#dataDialog').close();turnDemo()});
+$('#loadBtn').addEventListener('click',()=>{$('#dataDialog').close();$('#uploadDialog').showModal()});$('#choosePrior').addEventListener('click',()=>$('#priorFile').click());$('#chooseCurrent').addEventListener('click',()=>$('#currentFile').click());$('#priorFile').addEventListener('change',e=>{if(e.target.files[0])loadChoice(e.target.files[0],'old')});$('#currentFile').addEventListener('change',e=>{if(e.target.files[0])loadChoice(e.target.files[0],'new')});$('#applyFiles').addEventListener('click',applyImports);$('#demoBtn').addEventListener('click',()=>{$('#settingsDialog').close();turnDemo()});
 $$('[data-close]').forEach(b=>b.addEventListener('click',()=>$('#'+b.dataset.close).close()));
 window.addEventListener('keydown',e=>{if(e.key==='Escape')$('#inspector').classList.remove('open');if(e.target.closest('input,select,textarea,dialog,button'))return;const steps={ArrowLeft:[-160,0],ArrowRight:[160,0],ArrowUp:[0,-160],ArrowDown:[0,160]};if(steps[e.key]){e.preventDefault();pauseForManualNavigation();board.scrollLeft+=steps[e.key][0];board.scrollTop+=steps[e.key][1]}});
 // No timed route changes or camera jumps. Animation is continuous on the map.
 window.addEventListener('resize',()=>{if(board.clientWidth&&board.clientHeight)setScale(scale)});if(typeof ResizeObserver!=='undefined'){const boardResize=new ResizeObserver(()=>{if(board.clientWidth&&board.clientHeight)setScale(scale)});boardResize.observe(board)}
 
-let rawActive=false,rawAbort=null,rawCancelled=false,rawDraft=null,lastRaw=null;
+let rawActive=false,rawAbort=null,rawCancelled=false,rawDraft=null,lastRaw=null,rawBaseline=null,rawCompareRequested=false;
 const rawDialog=$('#rawDialog'),rawRun=$('#rawRun'),rawInfo=$('#rawInfo');
 const rawChecks=new Map(),rawCheckWorkers=new Map();
 const rawIds=['rawRules','rawCurrent','rawPrevious'];
 function checkReady(id){const file=$('#'+id).files[0],r=rawChecks.get(id);return !!file&&r?.file===file&&r.ok&&(!r.multiple||!!$('#'+id+'Sheet').value)}
+function rawPriorChoice(){
+ return $('#rawPrevious').files[0]?'file':rawBaseline&&$('#rawUseBaseline').checked?'baseline':'none';
+}
 function refreshRaw(){
- const use=!!(rawDraft&&$('#rawUseDraft').checked);
+ const use=!!(rawDraft&&$('#rawUseDraft').checked),prior=rawPriorChoice(),hasFile=prior==='file';
  $('#rawDraftLabel').hidden=!rawDraft;$('#rawUseDraft').disabled=rawActive;$('#rawRules').disabled=rawActive||use;
+ $('#rawRuleStatus').textContent=use?'· '+rawDraft.name:checkReady('rawRules')?'· файл проверен':'· выберите Excel';
+ $('#rawBaselineLabel').hidden=!rawBaseline;$('#rawUseBaseline').disabled=rawActive||hasFile;
+ $('#rawBaselineName').textContent=rawBaseline?(hasFile?'Используется выбранный предыдущий файл.':'Предыдущий: '+rawBaseline.file+' · '+fmt(rawBaseline.n)+' строк. Сравнение по рассчитанному составу; изменение правил учитывается отдельно.'):'';
+ $('#rawPreviousStatus').textContent=hasFile?'· файл выбран':prior==='baseline'?'· используется реестр на экране':rawCompareRequested?'· требуется для сравнения':'· необязательно';
+ $('#rawClearPrevious').hidden=!hasFile;$('#rawClearPrevious').disabled=rawActive;
  for(const id of ['rawCurrent','rawPrevious','rawCurrentDate','rawPreviousDate','rawReasons','rawAutoAI','rawCurrentSheet','rawPreviousSheet'])$('#'+id).disabled=rawActive;
- rawRun.disabled=rawActive||(!use&&!checkReady('rawRules'))||!checkReady('rawCurrent')||!!$('#rawPrevious').files[0]&&!checkReady('rawPrevious');
+ rawRun.disabled=rawActive||(!use&&!checkReady('rawRules'))||!checkReady('rawCurrent')||(hasFile&&!checkReady('rawPrevious'))||(rawCompareRequested&&prior==='none');
+ rawRun.textContent=prior==='none'?'Рассчитать воронку':'Рассчитать и сравнить';
  $('#rawCancel').hidden=!rawActive;$('#rawClose').disabled=rawActive;
+}
+function resetRawRegistry(id){
+ $('#'+id).value='';inspectRawFile(id);
+}
+function openRaw(compare=false){
+ if(rawActive)return;
+ closeData();
+ rawBaseline=realData()?current:null;rawCompareRequested=compare;
+ rawDraft=current?.rulesConfig&&!current.demo&&!current.empty?{config:current.rulesConfig,name:current.rulesName||'Действующие правила',placementIds:[]}:null;
+ $('#rawUseDraft').checked=!!rawDraft;
+ resetRawRegistry('rawCurrent');resetRawRegistry('rawPrevious');
+ $('#rawCurrentDate').value='';$('#rawPreviousDate').value='';
+ $('#rawUseBaseline').checked=!!rawBaseline;
+ $('#rawTitle').textContent=compare?'Сравнить реестры':'Загрузить реестр';
+ $('#rawRulesDetails').open=!rawDraft&&!checkReady('rawRules');
+ $('#rawPreviousDetails').open=compare&&!rawBaseline;
+ $('#rawOptions').open=false;
+ rawInfo.textContent=compare&&!rawBaseline?'Выберите текущий и предыдущий реестры.':'Выберите актуальный Excel.';
+ if(!rawDialog.open)rawDialog.showModal();refreshRaw();
 }
 function inspectRawFile(id){
  const file=$('#'+id).files[0],target=$('#'+id+'Check'),role=id==='rawRules'?'rules':'registry',select=role==='registry'?$('#'+id+'Sheet'):null;
@@ -672,21 +700,22 @@ function calculateRaw(rules,registry,draft=null,sheet=""){
   frame.src='engine.html?v=4.13-audit';document.body.appendChild(frame);
  });
 }
-$('#rawLoadBtn').addEventListener('click',()=>{$('#dataDialog').close();rawDialog.showModal();refreshRaw()});
+$('#rawLoadBtn').addEventListener('click',()=>openRaw());$('#compareLoadBtn').addEventListener('click',()=>openRaw(true));
+$('#rawClearPrevious').addEventListener('click',()=>{resetRawRegistry('rawPrevious');$('#rawPreviousDate').value='';refreshRaw()});
 for(const id of rawIds)$('#'+id).addEventListener('change',()=>inspectRawFile(id));
-for(const id of ['rawUseDraft','rawCurrentSheet','rawPreviousSheet'])$('#'+id).addEventListener('change',refreshRaw);
+for(const id of ['rawUseDraft','rawUseBaseline','rawCurrentSheet','rawPreviousSheet'])$('#'+id).addEventListener('change',refreshRaw);
 $('#rawClose').addEventListener('click',()=>{if(!rawActive)rawDialog.close()});
 rawDialog.addEventListener('cancel',e=>{if(rawActive)e.preventDefault()});
 $('#rawCancel').addEventListener('click',()=>{rawCancelled=true;rawAbort?.()});
 rawRun.addEventListener('click',async()=>{
  if(rawActive)return;
- const rules=$('#rawRules').files[0],cur=$('#rawCurrent').files[0],prev=$('#rawPrevious').files[0],draft=rawDraft&&$('#rawUseDraft').checked?rawDraft:null;
+ const rules=$('#rawRules').files[0],cur=$('#rawCurrent').files[0],prev=$('#rawPrevious').files[0],draft=rawDraft&&$('#rawUseDraft').checked?rawDraft:null,baseline=rawPriorChoice()==='baseline'?rawBaseline:null;
  if(rawRun.disabled||(!rules&&!draft)||!cur)return;
  rawActive=true;rawCancelled=false;refreshRaw();let applied=false;
  try{
-  let a=null;rawInfo.textContent='Загружаю текущий реестр…';const b=await calculateRaw(rules,cur,draft,rawSheet('rawCurrent'));const date=$('#rawCurrentDate').value,priorDate=$('#rawPreviousDate').value;if(date)b.observedAt=date+'T12:00:00Z';if(prev&&date&&priorDate&&priorDate>=date)throw Error('Дата предыдущего реестра должна быть раньше текущего.');if(rawCancelled)throw Error('Расчёт отменён.');if(draft&&lastRaw?.ver===current?.ver&&lastRaw.cur===cur){rawInfo.textContent='Проверяю последствия правок…';const changes=await runAnalysis('preview',{previous:W.cleanSnapshot(current),current:b});if(!await confirmPreview(changes))throw Error('Применение отменено; прежние результаты сохранены.')}if(prev){rawInfo.textContent='Загружаю предыдущий реестр…';a=await calculateRaw(rules,prev,draft,rawSheet('rawPrevious'));if(priorDate)a.observedAt=priorDate+'T12:00:00Z'}if(rawCancelled)throw Error('Расчёт отменён.');const added=(draft?.placementIds||[]).filter(id=>!byId[id]&&b.map?.[id]!=null),fresh=added.filter(id=>!lockedPositions[id]),existing=added.length?existingGraphPositions():null;await acceptSnapshots(b,a,'Excel · '+(draft?.name||rules.name));applied=true;if(existing)preserveGraphPositions(existing);lastRaw={ver:b.ver,cur,prev};if(prefs.autoHistory){try{if(a?.observedAt)await saveHistorySnapshot(a);await saveHistorySnapshot(b)}catch(e){setStatus('Расчёт завершён, но история не сохранена: '+e.message)}}
-  rawDialog.close();if(fresh.length){draft.placementIds=[];beginPlacement(fresh)}else if(added.length){draft.placementIds=[];setMode('graph');focusBlock(added[0])}else{showRegistryAudit();if($('#rawAutoAI').checked&&aiConnected&&!aiRunning){$('#registryAuditDialog').close();openAuditAI();}}
- }catch(e){if(applied){rawInfo.textContent='Расчёт выполнен. Ошибка отображения: '+e.message;setStatus(rawInfo.textContent+' · Откройте «Данные → Проверка загрузки».')}else rawInfo.textContent='Ошибка: '+e.message+' · Данные не изменены.'}
+  let a=baseline?W.cleanSnapshot(baseline):null;rawInfo.textContent='Загружаю текущий реестр…';const b=await calculateRaw(rules,cur,draft,rawSheet('rawCurrent'));const date=$('#rawCurrentDate').value,priorDate=$('#rawPreviousDate').value;if(date)b.observedAt=date+'T12:00:00Z';if(date&&((prev&&priorDate&&priorDate>=date)||(baseline?.observedAt&&String(baseline.observedAt).slice(0,10)>=date)))throw Error('Дата предыдущего реестра должна быть раньше текущего.');if(rawCancelled)throw Error('Расчёт отменён.');if(draft&&lastRaw?.ver===current?.ver&&lastRaw.cur===cur){rawInfo.textContent='Проверяю последствия правок…';const changes=await runAnalysis('preview',{previous:W.cleanSnapshot(current),current:b});if(!await confirmPreview(changes))throw Error('Применение отменено; прежние результаты сохранены.')}if(prev){rawInfo.textContent='Загружаю предыдущий реестр…';a=await calculateRaw(rules,prev,draft,rawSheet('rawPrevious'));if(priorDate)a.observedAt=priorDate+'T12:00:00Z'}if(rawCancelled)throw Error('Расчёт отменён.');const added=(draft?.placementIds||[]).filter(id=>!byId[id]&&b.map?.[id]!=null),fresh=added.filter(id=>!lockedPositions[id]),existing=added.length?existingGraphPositions():null;await acceptSnapshots(b,a,'Excel · '+(draft?.name||rules.name));applied=true;if(existing)preserveGraphPositions(existing);lastRaw={ver:b.ver,cur,prev,baseline};await autoSaveHistory(current,singleMode?null:previous);
+  rawDialog.close();if(fresh.length){draft.placementIds=[];beginPlacement(fresh)}else if(added.length){draft.placementIds=[];setMode('graph');focusBlock(added[0])}else if($('#rawAutoAI').checked&&aiConnected&&!aiRunning){openAuditAI();}
+ }catch(e){if(applied){rawInfo.textContent='Расчёт выполнен. Ошибка отображения: '+e.message;setStatus(rawInfo.textContent+' · Откройте «Реестры → Контроль качества данных».')}else rawInfo.textContent='Ошибка: '+e.message+' · Данные не изменены.'}
  finally{rawActive=false;refreshRaw()}
 });
 
@@ -695,11 +724,12 @@ rawRun.addEventListener('click',async()=>{
 function realData(){return !!current&&!current.demo&&!current.empty}
 function updateDataSummary(){
  const msg=current.empty?'Реестр не загружен':(current.demo?'Демо · ':'')+current.file+' · '+fmt(current.n)+' строк'+(singleMode?'':' · сравнение с '+previous.file);
- $('#dataSummary').textContent=msg+(current.empty?'':' · В выборке: '+fmt(analysis.afterCount.root)+' строк, умершие: '+fmt(analysis.afterCount.dead))+(!singleMode?' · Переходы: '+fmt(analysis.cleanMoves)+' · Новые ID: '+fmt(analysis.newTotal)+' · Выбыли: '+fmt(analysis.goneTotal):'')+(rawWarnings?' · '+rawWarnings:'');
+ $('#dataSummary').textContent=msg+(current.empty?'':' · В выборке: '+fmt(analysis.afterCount.root)+' строк, умершие: '+fmt(analysis.afterCount.dead))+(!singleMode?' · Переходы: '+fmt(analysis.cleanMoves)+' · Новые ID: '+fmt(analysis.newTotal)+' · Выбыли: '+fmt(analysis.goneTotal):'')+(rawWarnings?' · Есть предупреждения импорта':'');
  $('#rulesSummary').textContent=current.rulesName?'Активная таблица: '+current.rulesName:'Правила из исходной структуры / снимка.';
  for(const id of ['saveSnapBtn','downloadSnapBtn'])$('#'+id).disabled=!realData();
  for(const id of ['idCheckBtn','reportBtn','filtersBtn','inspectToggle','diagnoseBtn','contractHistoryBtn'])$('#'+id).disabled=!!current.empty;
  $('#collapseBtn').disabled=branch==='all';
+ updateQualityStatus();
  $('#filterInfo').textContent='Количество строк во всех блоках, включая дубли. Сравнение маршрутов — по уникальным ID.';
  const count=Number($('#minAmt').value)>0?1:0;$('#filtersBtn').textContent='Фильтры'+(count+($('#deathFilter').value!=='all'?1:0)+cessionSelected.size?' · '+(count+($('#deathFilter').value!=='all'?1:0)+cessionSelected.size):'');
 }
@@ -742,13 +772,13 @@ function showDistribution(n){
 }
 async function openHistory(){
  if($('#dataDialog').open)$('#dataDialog').close();
- if(!$('#historyDialog').open)$('#historyDialog').showModal();const status=$('#historyStatus');status.textContent='Читаю локальную историю…';
+ if(!$('#historyDialog').open)$('#historyDialog').showModal();refreshHistoryPreference();$('#saveSnapBtn').disabled=!realData();const status=$('#historyStatus');status.textContent='Читаю локальную историю…';
  try{const entries=(await W.list()).sort((a,b)=>String(a.at).localeCompare(String(b.at))),list=$('#historyList'),before=$('#historyBefore'),after=$('#historyAfter');list.replaceChildren();before.replaceChildren();after.replaceChildren();
  const empty=document.createElement('option');empty.value='';empty.textContent='Без сравнения';before.appendChild(empty);
  for(const e of entries){const label=new Date(e.at).toLocaleString('ru-RU')+' · '+e.file;
  for(const el of [before,after]){const o=document.createElement('option');o.value=e.id;o.textContent=label;el.appendChild(o)}
  const row=document.createElement('div');row.className='history-row';const info=document.createElement('div');info.textContent=label+' · '+fmt(e.n)+' строк';const del=document.createElement('button');del.className='btn';del.textContent='Удалить';del.addEventListener('click',async()=>{if(confirm('Удалить локальный снимок?')){await W.remove(e.id);openHistory()}});row.appendChild(info);row.appendChild(del);list.appendChild(row)}
- after.value=entries.at(-1)?.id||'';before.value=entries.at(-2)?.id||'';$('#historyOpen').disabled=!entries.length;status.textContent=entries.length?'Снимков: '+entries.length:'Нет сохранённых снимков. Используйте «Сохранить снимок» в разделе «Данные».';
+ after.value=entries.at(-1)?.id||'';before.value=entries.at(-2)?.id||'';$('#historyOpen').disabled=!entries.length;status.textContent=entries.length?'Снимков: '+entries.length:'Нет сохранённых снимков. Сохраните текущий реестр здесь или включите автосохранение.';
  historyEntries=entries;const other=$('#historyOther');other.replaceChildren(new Option('Без второго блока',''));for(const n of nodes)if(n.id!==selected)other.appendChild(new Option(n.t,n.id));drawPeriod();
  }catch(e){status.textContent='Ошибка локального хранилища: '+e.message}
 }
@@ -804,8 +834,8 @@ let viewTimer=null;function saveViewSoon(){if(!prefs.restore||!current||current.
 function applyPrefs(){
  $('#perfMode').value=prefs.performance==='motion'?'motion':'fast';$('#autoHistoryToggle').checked=!!prefs.autoHistory;$('#chainToggle').checked=!!prefs.chain;document.body.dataset.theme=prefs.theme;document.body.classList.toggle('show-codes',prefs.codes);$('#themeSelect').value=prefs.theme;$('#codesToggle').checked=prefs.codes;$('#minimapToggle').checked=prefs.minimap;$('#restoreViewToggle').checked=prefs.restore;$('#minimapBox').hidden=!prefs.minimap;liveLinks=prefs.live;W.savePrefs()
 }
-function openData(){updateDataSummary();$('#dataDialog').showModal()}
-$('#dataBtn').addEventListener('click',openData);$('#welcomeData').addEventListener('click',openData);$('#welcomeDemo').addEventListener('click',turnDemo);
+function openData(){updateDataSummary();$('#dataAdvanced').open=false;if(!$('#dataDialog').open)$('#dataDialog').showModal()}
+$('#dataBtn').addEventListener('click',openData);$('#welcomeData').addEventListener('click',()=>openRaw());$('#welcomeDemo').addEventListener('click',turnDemo);
 $$('[data-workspace=funnel]').forEach(b=>b.addEventListener('click',()=>setMode('vertical')));
 let newBlockBusy=false;
 async function openQuickBlock(parent=selected){
@@ -818,7 +848,7 @@ async function openQuickBlock(parent=selected){
  catch(e){status.textContent=e.message;status.className='new-block-error'}
  finally{newBlockBusy=false;$('#newBlockClose').disabled=false}
 }
-$('#newBlockBtn').addEventListener('click',()=>openQuickBlock());
+$('#newBlockBtn').addEventListener('click',()=>{$('#settingsDialog').close();openQuickBlock()});
 $('#newBlockClose').addEventListener('click',()=>{if(!newBlockBusy)$('#newBlockDialog').close()});
 $('#newBlockDialog').addEventListener('cancel',e=>{if(newBlockBusy)e.preventDefault()});
 $('#newBlockForm').addEventListener('submit',async e=>{
@@ -834,13 +864,16 @@ const rulesEditor=window.FlowRules.create({
  apply:(config)=>{
   rawDraft={config,name:'Локальные правила · '+new Date().toLocaleString('ru-RU'),placementIds:Object.keys(config).filter(id=>!id.startsWith('__')&&!byId[id])};
   const matching=lastRaw&&lastRaw.ver===current?.ver&&$('#rawCurrent').files[0]===lastRaw.cur&&($('#rawPrevious').files[0]||undefined)===(lastRaw.prev||undefined);
-  if(!matching){$('#rawCurrent').value='';$('#rawPrevious').value=''}
-  $('#rawUseDraft').checked=true;rawDialog.showModal();refreshRaw();
-  rawInfo.textContent=matching?'Правки сохранены локально. Пересчёт двух реестров использует одинаковые правила.':'Правки сохранены. Выберите исходный реестр для пересчёта; прежние цифры пока не изменены.';
-  if(matching)rawRun.click();
+  if(!matching){resetRawRegistry('rawCurrent');resetRawRegistry('rawPrevious');$('#rawCurrentDate').value='';$('#rawPreviousDate').value=''}
+  rawBaseline=matching?lastRaw.baseline||null:null;rawCompareRequested=false;
+  $('#rawUseBaseline').checked=!!rawBaseline;$('#rawUseDraft').checked=true;
+  $('#rawTitle').textContent='Пересчёт по новым правилам';$('#rawRulesDetails').open=false;$('#rawPreviousDetails').open=!!rawBaseline||!!$('#rawPrevious').files[0];
+  rawDialog.showModal();refreshRaw();
+  rawInfo.textContent=matching&&rawBaseline?'Предыдущий снимок рассчитан по прежним правилам. Для пересчёта обоих реестров выберите предыдущий исходный файл.':matching?'Правки сохранены локально. Пересчёт исходных реестров использует одинаковые правила.':'Правки сохранены. Выберите исходный реестр для пересчёта; прежние цифры пока не изменены.';
+  if(matching&&!rawBaseline)rawRun.click();
  }
 });
-$('#rulesBtn').addEventListener('click',()=>rulesEditor.open(selected));
+$('#rulesBtn').addEventListener('click',()=>{$('#settingsDialog').close();rulesEditor.open(selected)});
 $('#filtersBtn').addEventListener('click',()=>{paintCessions();$('#filtersDialog').showModal()});$('#cessionSearch').addEventListener('input',paintCessions);$('#filtersApply').addEventListener('click',()=>{$('#filtersDialog').close();recompute().catch(e=>setStatus('Фильтры не рассчитаны: '+e.message));saveViewSoon()});$('#filtersReset').addEventListener('click',()=>{$('#minAmt').value='';$('#deathFilter').value='all';cessionSelected.clear();paintCessions();recompute().catch(e=>setStatus('Фильтры не рассчитаны: '+e.message));saveViewSoon()});
 $('#settingsBtn').addEventListener('click',()=>$('#settingsDialog').showModal());$('#themeSelect').addEventListener('change',e=>{prefs.theme=e.target.value;applyPrefs()});$('#codesToggle').addEventListener('change',e=>{prefs.codes=e.target.checked;applyPrefs()});$('#minimapToggle').addEventListener('change',e=>{prefs.minimap=e.target.checked;applyPrefs();drawMinimap()});$('#restoreViewToggle').addEventListener('change',e=>{prefs.restore=e.target.checked;if(!prefs.restore)prefs.view=null;applyPrefs()});$('#liveLinksBtn').addEventListener('click',()=>{prefs.live=liveLinks;W.savePrefs()});
 $('#collapseBtn').addEventListener('click',()=>{collapsed=!collapsed;$('#collapseBtn').setAttribute('aria-pressed',String(collapsed));$('#collapseBtn').classList.toggle('on',collapsed);highlight()});
@@ -851,7 +884,11 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&presentation){present
 $('#minimap').addEventListener('click',e=>{pauseForManualNavigation();const svg=$('#minimap'),r=svg.getBoundingClientRect(),sz=worldSize,ratio=Math.min(r.width/sz.w,r.height/sz.h);if(!ratio)return;const x=(e.clientX-r.left-(r.width-sz.w*ratio)/2)/ratio,y=(e.clientY-r.top-(r.height-sz.h*ratio)/2)/ratio;board.scrollLeft=x*scale-board.clientWidth/2;board.scrollTop=y*scale-board.clientHeight/2});
 board.addEventListener('scroll',()=>{updateMinimapViewport();saveViewSoon()});
 $('#historyBtn').addEventListener('click',openHistory);$('#historyOpen').addEventListener('click',async()=>{try{const after=await W.get($('#historyAfter').value),before=$('#historyBefore').value?await W.get($('#historyBefore').value):null;if(!after)throw Error('Выберите текущий снимок');await acceptSnapshots(after.snapshot,before&&before.id!==after.id?before.snapshot:null,'Локальная история');$('#historyDialog').close()}catch(e){$('#historyStatus').textContent=e.message}});
-$('#saveSnapBtn').addEventListener('click',async()=>{try{await saveHistorySnapshot(current);$('#dataSummary').textContent='Снимок сохранён в этом браузере. '+current.file}catch(e){$('#dataSummary').textContent='Ошибка: '+e.message}});
+$('#saveSnapBtn').addEventListener('click',async()=>{const btn=$('#saveSnapBtn');if(!realData())return;btn.disabled=true;try{await saveHistorySnapshot(current);await openHistory();$('#historyStatus').textContent='Текущий реестр сохранён в этом браузере. '+current.file}catch(e){$('#historyStatus').textContent='Ошибка: '+e.message}finally{btn.disabled=!realData()}});
+function refreshHistoryPreference(){
+ const btn=$('#historySettings');btn.textContent='Автосохранение: '+(prefs.autoHistory?'включено':'выключено');btn.setAttribute('aria-pressed',String(!!prefs.autoHistory));$('#autoHistoryToggle').checked=!!prefs.autoHistory;
+}
+$('#historySettings').addEventListener('click',()=>{if(!prefs.autoHistory&&!confirm('Автоматически сохранять снимки с внутренними ID, суммами и датами в этом браузере? Включайте только в разрешённом контуре.'))return;prefs.autoHistory=!prefs.autoHistory;refreshHistoryPreference();W.savePrefs()});
 $('#downloadSnapBtn').addEventListener('click',()=>{if(realData()){const snap=W.cleanSnapshot(current);if(!singleMode)snap.previous=W.cleanSnapshot(previous);W.download(new Blob([JSON.stringify(snap)],{type:'application/json'}),'NEON_FLOW_снимок.json')}});
 $('#reportBtn').addEventListener('click',report);
 $('#idCheckBtn').addEventListener('click',()=>{$('#dataDialog').close();$('#idsDialog').showModal()});$('#idRun').addEventListener('click',()=>{const rows=[];for(const id of new Set($('#idText').value.split(/[;\r\n\t]+/).map(cleanID).filter(Boolean))){const i=current.idx.get(id);rows.push({id,from:'—',to:i==null?'—':membership(current,i).filter(code=>code==='root'||current.own?.[code]).join('; '),kind:i==null?'Не найден':current.duplicate.has(id)?'Дублируется ID; показана первая строка':'Найден'})}$('#idsDialog').close();openRows('Проверка ID','Проверка по текущему снимку, без фильтров.',rows)});
@@ -863,12 +900,27 @@ function startEmpty(){
 }
 
 let linkMode=false,linkFrom=null,computeJob=0,flowMetric='count',flowLimit=0,changedOnly=false,historyEntries=[],diagnosticRows=[],agingRows=[];
-function runAnalysis(action,payload){return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=4.9')}catch(e){reject(e);return}const timer=setTimeout(()=>finish(Error('Превышено время анализа')),20*60*1000);function finish(error,result){clearTimeout(timer);worker.terminate();error?reject(error):resolve(result)}worker.onmessage=e=>e.data.ok?finish(null,e.data.result):finish(Error(e.data.error));worker.onerror=e=>finish(Error(e.message||'Ошибка фонового анализа'));try{worker.postMessage({action,...payload})}catch(e){finish(e)}})}
+function runAnalysis(action,payload,signal){return new Promise((resolve,reject)=>{
+ let worker;try{worker=new Worker('analysis-worker.js?v=4.9')}catch(e){reject(e);return}
+ let finished=false;const timer=setTimeout(()=>finish(Error('Превышено время анализа')),20*60*1000),abort=()=>finish(Error('Анализ отменён'));
+ function finish(error,result){if(finished)return;finished=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate();error?reject(error):resolve(result)}
+ if(signal?.aborted){abort();return}signal?.addEventListener('abort',abort,{once:true});
+ worker.onmessage=e=>e.data.ok?finish(null,e.data.result):finish(Error(e.data.error));worker.onerror=e=>finish(Error(e.message||'Ошибка фонового анализа'));
+ try{worker.postMessage({action,...payload})}catch(e){finish(e)}
+})}
 function tableRows(target,rows,fields){target.replaceChildren();for(const r of rows){const tr=document.createElement('tr');for(const key of fields){const td=document.createElement('td');td.textContent=typeof key==='function'?key(r):r[key]??'—';tr.appendChild(td)}target.appendChild(tr)}}
 function exportTable(name,headers,rows){return W.exportXlsx([{name:'Отчёт',rows:[headers,...rows]}],name)}
 function saveHistorySnapshot(s){const prepared=s.bitsets?s:prepareSnapshot(s),counts={},debts={};for(const id of Object.keys(prepared.bitsets)){if(id!=='root'&&!prepared.own?.[id])continue;const stat=W.blockStats(prepared,id,null);counts[id]=stat.count;debts[id]={sum:stat.known?stat.sum:null,known:stat.known,count:stat.count}}return W.save(prepared,counts,debts)}
+async function autoSaveHistory(cur,prev){if(!prefs.autoHistory||!cur||cur.demo||cur.empty)return;try{if(prev?.observedAt&&!prev.demo&&!prev.empty)await saveHistorySnapshot(prev);await saveHistorySnapshot(cur)}catch(e){setStatus('Расчёт завершён, но история не сохранена: '+e.message)}}
 function closeData(){if($('#dataDialog').open)$('#dataDialog').close()}
-$('#diagnoseBtn').addEventListener('click',async()=>{if(!current||current.empty)return;closeData();$('#diagnosticDialog').showModal();$('#diagnosticStatus').textContent='Проверяю в фоновом потоке…';$('#diagnosticRows').replaceChildren();$('#diagnosticExport').disabled=true;try{diagnosticRows=await runAnalysis('diagnose',{current:W.cleanSnapshot(current),previous:!singleMode,analysis:singleMode?null:{beforeCount:analysis.beforeCount,blockAdded:analysis.blockAdded,blockRemoved:analysis.blockRemoved},nodes,opts:filterOptions()});tableRows($('#diagnosticRows'),diagnosticRows,['type','code',r=>r.count==null?'—':fmt(r.count),'note']);$('#diagnosticStatus').textContent='Проверок / замечаний: '+fmt(diagnosticRows.length)+'. Пересечения и разница строк/ID не обязательно ошибки.';$('#diagnosticExport').disabled=false}catch(e){$('#diagnosticStatus').textContent=e.message}});
+$('#diagnoseBtn').addEventListener('click',async()=>{
+ if(!current||current.empty)return;closeData();const dialog=$('#diagnosticDialog');if(!dialog.open)dialog.showModal();
+ $('#diagnosticStatus').textContent='Проверяю в фоновом потоке…';$('#diagnosticRows').replaceChildren();$('#diagnosticExport').disabled=true;
+ const job=computeJob;await checkAttention();if(job!==computeJob)return;
+ if(!attentionChecked){$('#diagnosticStatus').textContent=attentionError||'Проверку не удалось выполнить.';return}
+ diagnosticRows=attentionDiagnostics;tableRows($('#diagnosticRows'),diagnosticRows,['type','code',r=>r.count==null?'—':fmt(r.count),'note']);
+ $('#diagnosticStatus').textContent='Проверок / замечаний: '+fmt(diagnosticRows.length)+'. Пересечения и разница строк/ID не обязательно ошибки.';$('#diagnosticExport').disabled=false;
+});
 $('#diagnosticExport').addEventListener('click',()=>exportTable('Диагностика.xlsx',['Проверка','Блок','Количество','Пояснение'],diagnosticRows.map(r=>[r.type,r.code,r.count??'',r.note])).catch(e=>$('#diagnosticStatus').textContent=e.message));
 function openContract(id=''){closeData();if(!$('#contractDialog').open)$('#contractDialog').showModal();$('#contractId').value=id;$('#contractTimeline').replaceChildren();$('#contractStatus').textContent='История по локальным снимкам, без восстановления неизвестных промежуточных событий.';if(id)$('#contractRun').click()}
 $('#contractHistoryBtn').addEventListener('click',()=>openContract());
@@ -880,13 +932,13 @@ function drawPeriod(){const from=$('#historyStart').value,to=$('#historyEnd').va
 for(const id of ['historyStart','historyEnd','historyMetric','historyOther'])$('#'+id).addEventListener('change',drawPeriod);
 $('#flowMetric').addEventListener('change',e=>{flowMetric=e.target.value;showFlow()});$('#flowLimit').addEventListener('change',e=>{flowLimit=Number(e.target.value);showFlow()});$('#changedOnly').addEventListener('click',()=>{changedOnly=!changedOnly;$('#changedOnly').setAttribute('aria-pressed',String(changedOnly));$('#changedOnly').classList.toggle('on',changedOnly);highlight()});
 $('#linkModeBtn').addEventListener('click',()=>{if(current.empty){setStatus('Сначала загрузите реестр или демо.');return}$('#settingsDialog').close();cancelPlacement();if(spotlightOn)setSpotlight(false);if(display!=='graph')setMode('graph');linkMode=true;linkFrom=null;highlight();setStatus('Создание связи: нажмите исходный блок, затем блок назначения. Esc — отмена.')});window.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&linkMode){linkMode=false;linkFrom=null;highlight();setStatus('Создание связи отменено.')}else if(ev.key==='Escape'&&viewEdit&&!document.querySelector('dialog[open]'))cancelPlacement()});
-$('#autoHistoryToggle').addEventListener('change',e=>{prefs.autoHistory=e.target.checked;W.savePrefs()});$('#chainToggle').addEventListener('change',e=>{prefs.chain=e.target.checked;W.savePrefs();highlight()});
+$('#autoHistoryToggle').addEventListener('change',e=>{prefs.autoHistory=e.target.checked;refreshHistoryPreference();W.savePrefs()});$('#chainToggle').addEventListener('change',e=>{prefs.chain=e.target.checked;W.savePrefs();highlight()});
 $('#backupBtn').addEventListener('click',()=>{const settings={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k==='neon-workspace-v4'||k.startsWith('neon-layout-v4:')||k.startsWith('neon-rules-v44-'))settings[k]=localStorage.getItem(k)}W.download(new Blob([JSON.stringify({type:'neon-settings-v1',settings},null,2)],{type:'application/json'}),'NEON_настройки.json')});
-$('#restoreBackupBtn').addEventListener('click',()=>$('#backupFile').click());$('#backupFile').addEventListener('change',async e=>{try{const f=e.target.files[0];if(!f)return;const data=JSON.parse(await f.text());if(data.type!=='neon-settings-v1'||!data.settings||typeof data.settings!=='object')throw Error('Неверный формат');const pairs=Object.entries(data.settings);if(pairs.some(([k,v])=>!(k==='neon-workspace-v4'||k.startsWith('neon-layout-v4:')||k.startsWith('neon-rules-v44-'))||typeof v!=='string'))throw Error('Недопустимые параметры');if(!confirm('Восстановить локальные настройки? После этого перезагрузите страницу.'))return;for(const [k,v] of pairs)localStorage.setItem(k,v);$('#dataSummary').textContent='Настройки восстановлены. Перезагрузите страницу для применения.'}catch(err){$('#dataSummary').textContent=err.message}finally{e.target.value=''}});
+$('#restoreBackupBtn').addEventListener('click',()=>$('#backupFile').click());$('#backupFile').addEventListener('change',async e=>{try{const f=e.target.files[0];if(!f)return;const data=JSON.parse(await f.text());if(data.type!=='neon-settings-v1'||!data.settings||typeof data.settings!=='object')throw Error('Неверный формат');const pairs=Object.entries(data.settings);if(pairs.some(([k,v])=>!(k==='neon-workspace-v4'||k.startsWith('neon-layout-v4:')||k.startsWith('neon-rules-v44-'))||typeof v!=='string'))throw Error('Недопустимые параметры');if(!confirm('Восстановить локальные настройки? После этого перезагрузите страницу.'))return;for(const [k,v] of pairs)localStorage.setItem(k,v);$('#backupStatus').textContent='Настройки восстановлены. Перезагрузите страницу для применения.'}catch(err){$('#backupStatus').textContent=err.message}finally{e.target.value=''}});
 
 let mapView='count',attentionOpen=false,attentionMap=new Map(),detailAll=[],detailFiltered=[],detailPage=0,detailTimer=null,detailSize=100,menu=null;
 function compactMoney(n){const v=Math.abs(n),unit=v>=1e9?[1e9,' млрд']:v>=1e6?[1e6,' млн']:v>=1e3?[1e3,' тыс.']:[1,''];return (n/unit[0]).toLocaleString('ru-RU',{maximumFractionDigits:unit[0]===1?0:1})+unit[1]}
-let attentionDiagnostics=[],attentionChecking=false,attentionChecked=false,attentionError='';
+let attentionDiagnostics=[],attentionPromise=null,attentionAbort=null,attentionChecking=false,attentionChecked=false,attentionError='';
 function rebuildAttention(){
  attentionMap=new Map();if(!current||current.empty||!analysis){$('#attentionBtn').textContent='Внимание';$('#attentionBtn').disabled=true;return}
  const add=(id,label,count,kind)=>{if(!attentionMap.has(id))attentionMap.set(id,[]);attentionMap.get(id).push({label,count,kind})};
@@ -902,11 +954,42 @@ function rebuildAttention(){
 function focusBlock(id){if(!byId[id])return;const p=viewPositions[id];if(!p)return;if(branch!=='all'&&branchOf(id)!==branch&&!['root','dead'].includes(id)){branch='all';$('#branchMobile').value='all';setBranchButtons();syncFlows()}setScale(Math.min(1.2,Math.max(.8,scale)));board.scrollTo({left:Math.max(0,p.x*scale-board.clientWidth*.5),top:Math.max(0,(p.y+CARD_H/2)*scale-board.clientHeight*.45),behavior:'smooth'});chooseNode(id,true)}
 function renderAttention(){
  const root=$('#inspectorBody');root.replaceChildren();$('#inspectorLabel').textContent='Зоны внимания';
- const info=document.createElement('div');info.className='info';info.textContent=attentionMap.size?attentionMap.size+' блоков с признаками для проверки. Это не автоматически ошибки. Застой проверяется по истории. Непопадание в дочерние блоки проверяется дополнительным анализом.':'По текущим быстрым проверкам замечаний нет. Это не заменяет полную диагностику.';root.appendChild(info);const check=document.createElement('button');check.className='btn';check.textContent=attentionChecking?'Проверяю дочерние блоки…':attentionChecked?'Дочерние блоки проверены':'Проверить распределение по блокам';check.disabled=attentionChecking||attentionChecked;check.addEventListener('click',checkAttention);root.appendChild(check);if(attentionError){const p=document.createElement('p');p.className='attention-note';p.textContent=attentionError;root.appendChild(p)}
+ const info=document.createElement('div');info.className='info';info.textContent=attentionMap.size?attentionMap.size+' блоков с признаками для проверки. Это не автоматически ошибки. Застой проверяется по истории. Распределение проверяется автоматически в фоне.':'По текущим быстрым проверкам замечаний нет. Это не заменяет полную диагностику.';root.appendChild(info);const check=document.createElement('button');check.className='btn';check.textContent=attentionChecking?'Проверяю дочерние блоки…':attentionChecked?'Дочерние блоки проверены':'Проверить распределение по блокам';check.disabled=attentionChecking||attentionChecked;check.addEventListener('click',checkAttention);root.appendChild(check);if(attentionError){const p=document.createElement('p');p.className='attention-note';p.textContent=attentionError;root.appendChild(p)}
  for(const [id,issues] of attentionMap){const n=byId[id],b=document.createElement('button');b.className='attention-item';const title=document.createElement('strong');title.textContent=n?.t||id;b.appendChild(title);for(const r of issues){const p=document.createElement('small');p.textContent=r.label+(r.count==null?'':' · '+(r.kind==='delta'&&r.count>0?'+':'')+fmt(r.count));b.appendChild(p)}b.addEventListener('click',()=>{attentionOpen=false;focusBlock(id)});root.appendChild(b)}
  const diag=document.createElement('button');diag.className='btn';diag.textContent='Полная диагностика';diag.addEventListener('click',()=>$('#diagnoseBtn').click());root.appendChild(diag)
 }
-async function checkAttention(){if(attentionChecking||attentionChecked||!current||current.empty)return;const job=computeJob;attentionChecking=true;attentionError='';if(attentionOpen)renderAttention();try{const rows=await runAnalysis('diagnose',{current:W.cleanSnapshot(current),previous:false,analysis:null,nodes,opts:filterOptions()});if(job!==computeJob)return;attentionDiagnostics=rows;attentionChecked=true}catch(e){if(job===computeJob)attentionError='Проверка не выполнена: '+e.message}finally{if(job===computeJob){attentionChecking=false;renderDiagram(false)}}}
+function updateQualityStatus(){
+ const chip=$('#qualityBtn'),label=$('#dataQualityStatus'),summary=label.closest('.quality-summary');
+ let state='idle',msg='Автоматическая проверка после загрузки',short='Проверка данных';
+ chip.hidden=!current||current.empty;
+ if(current&&!current.empty){
+  if(attentionChecking){state='pending';msg='Проверяю структуру и распределение в фоне…';short='Проверяю данные…'}
+  else if(attentionError){state='warn';msg=attentionError;short='Проверка не завершена'}
+  else if(attentionChecked){
+   const issues=attentionDiagnostics.filter(r=>!['Нет собственного правила','Пустой блок','Скрыты фильтром'].includes(r.type)&&(r.count==null||r.count!==0));
+   const a=registryAuditFor(current),formatIssues=(a?.invalidMoney||0)+(a?.invalidDates||0)+(a?.ruleWarnings||0);
+   const warn=!!(issues.length||formatIssues||rawWarnings);
+   state=warn?'warn':'ok';short=warn?'Есть замечания':'Проверка выполнена';
+   msg=warn?'Есть признаки для проверки: '+fmt(issues.length)+' замечаний распределения'+(formatIssues?' · '+fmt(formatIssues)+' замечаний форматов/правил':'')+(rawWarnings?' · предупреждения импорта':''):'Проверка выполнена. По проверенным показателям замечаний нет.';
+   msg+=' '+(a?'Профиль Excel доступен.':'Без профиля исходного Excel.');
+  }else{msg='Ожидается фоновая диагностика';short='Проверка данных'}
+ }
+ chip.textContent=short;chip.dataset.state=state;label.textContent=msg;summary.dataset.state=state;
+ $('#registryAuditBtn').disabled=!!current?.empty;
+}
+function checkAttention(){
+ if(attentionPromise)return attentionPromise;
+ if(attentionChecked||!current||current.empty)return Promise.resolve();
+ const job=computeJob,controller=new AbortController();attentionAbort=controller;attentionChecking=true;attentionError='';updateQualityStatus();if(attentionOpen)renderAttention();
+ const task=(async()=>{
+  try{
+   const rows=await runAnalysis('diagnose',{current:W.cleanSnapshot(current),previous:!singleMode,analysis:singleMode?null:{beforeCount:analysis.beforeCount,blockAdded:analysis.blockAdded,blockRemoved:analysis.blockRemoved},nodes,opts:filterOptions()},controller.signal);
+   if(job!==computeJob)return;attentionDiagnostics=rows;attentionChecked=true;
+  }catch(e){if(job===computeJob)attentionError='Проверка не выполнена: '+e.message}
+  finally{if(job===computeJob){attentionChecking=false;attentionPromise=null;attentionAbort=null;updateQualityStatus();renderDiagram(false);if(attentionOpen)renderAttention()}}
+ })();
+ attentionPromise=task;return task;
+}
 function enhanceInspector(){
  $('#inspectorLabel').textContent='Выбранный блок';const root=$('#inspectorBody'),n=byId[selected],id=n.id,stat=currentStats[id]||{},issues=attentionMap.get(id)||[];
  // Keep original data and handlers; surface work actions first, collapse technical detail.
@@ -974,9 +1057,10 @@ function columnFacts(c,total){
 function showRegistryAudit(){
  const dialog=$('#registryAuditDialog'),p=registryAuditFor(current),body=$('#registryAuditBody');body.replaceChildren();
  const prior=singleMode?null:registryAuditFor(previous);
- $('#auditAsk').disabled=!p||!!aiRunning;$('#auditExport').disabled=!p;
- if(!p){body.append(element('p','audit-brief','Для этого снимка нет профиля исходного Excel. Откройте «Данные → Excel и правила» и рассчитайте исходный реестр.'));if(!dialog.open)dialog.showModal();return}
+ $('#auditAsk').disabled=!p||!!aiRunning;$('#auditExport').disabled=!p;$('#auditDiagnostics').disabled=!!current?.empty;
+ if(!p){body.append(element('p','audit-brief','Для этого снимка нет профиля исходного Excel. Откройте «Реестры → Загрузить реестр» и рассчитайте исходный реестр.'));if(!dialog.open)dialog.showModal();return}
  body.append(element('p','audit-brief','Исходный Excel · '+(current.sheet?'лист «'+current.sheet+'» · ':'')+'все строки без фильтров. Проверка структуры выполнена локально.'));
+ if(typeof rawWarnings!=='undefined'&&rawWarnings)body.append(element('p','audit-brief','Предупреждения импорта: '+rawWarnings));
  const renderGrid=(a,title)=>{body.append(element('h3','audit-section',title));const grid=element('div','audit-grid');for(const [name,value] of auditMetrics(a)){const el=element('div','audit-metric'+(value&&name!=='Строк'&&name!=='Столбцов'?' warn':''));el.append(element('small','',name),element('strong','',fmt(value)));grid.append(el)}body.append(grid)};
  renderGrid(p,'Текущий реестр');if(prior)renderGrid(prior,'Предыдущий реестр');
  body.append(element('p','audit-brief','Столбцы с суммами и датами проверяются по известным форматам. Статусы вне условий =/список не обязательно ошибочны: другие условия могут распределять эти строки. Успешная проверка не гарантирует юридическую или фактическую корректность реестра.'));
@@ -1007,7 +1091,9 @@ async function downloadRegistryAudit(){
  const sheets=profiles.flatMap(([period,a])=>[{name:period+' · сводка',rows:[['Показатель','Значение'],...auditMetrics(a),['Охват','Все строки листа без фильтров'],['Статусы вне условий','Не обязательно ошибка']]},{name:period+' · столбцы',rows:[['Код','Название','Строк','Заполнено','Пусто','Числа','Даты Excel','Текст','Логические','Ошибки формата','Известная сумма','Прочие статусы','Вне условий =/список'],...a.columns.map(c=>[c.code,c.name,a.rows,a.rows-c.empty,c.empty,c.numeric,c.date,c.text,c.boolean,c.invalid,c.sum??'',c.kind==='category'?c.other:'',c.recognizedRules?c.uncovered:''])]}]);
  try{await W.exportXlsx(sheets,'NEON_FLOW_проверка_реестра.xlsx')}catch(e){setStatus('Ошибка выгрузки: '+e.message)}
 }
-$('#registryAuditBtn').addEventListener('click',()=>{$('#dataDialog').close();showRegistryAudit()});
+$('#registryAuditBtn').addEventListener('click',()=>{$('#dataDialog').close();if(current&&!current.empty&&!registryAuditFor(current))$('#diagnoseBtn').click();else showRegistryAudit()});
+$('#auditDiagnostics').addEventListener('click',()=>{$('#registryAuditDialog').close();$('#diagnoseBtn').click()});
+$('#qualityBtn').addEventListener('click',()=>{if(registryAuditFor(current))showRegistryAudit();else $('#diagnoseBtn').click()});
 $('#aiAuditBtn').addEventListener('click',showRegistryAudit);
 $('#auditAsk').addEventListener('click',()=>{$('#registryAuditDialog').close();openAuditAI()});
 $('#auditExport').addEventListener('click',downloadRegistryAudit);
