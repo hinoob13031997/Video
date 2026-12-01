@@ -620,15 +620,16 @@ function rawPriorChoice(){
  return $('#rawPrevious').files[0]?'file':rawBaseline&&$('#rawUseBaseline').checked?'baseline':'none';
 }
 function refreshRaw(){
- const use=!!(rawDraft&&$('#rawUseDraft').checked),prior=rawPriorChoice(),hasFile=prior==='file';
+ const use=!!(rawDraft&&$('#rawUseDraft').checked),prior=rawPriorChoice(),hasFile=prior==='file',hasRulesFile=!!$('#rawRules').files[0];
  $('#rawDraftLabel').hidden=!rawDraft;$('#rawUseDraft').disabled=rawActive;$('#rawRules').disabled=rawActive||use;
- $('#rawRuleStatus').textContent=use?'· '+rawDraft.name:checkReady('rawRules')?'· файл проверен':'· выберите Excel';
+ $('#rawRuleStatus').textContent=use?'· '+rawDraft.name:hasRulesFile?(checkReady('rawRules')?'· файл проверен':'· проверьте Excel'):'· встроенные от 01.12.2026';
+ $('#rawClearRules').hidden=!hasRulesFile||use;$('#rawClearRules').disabled=rawActive;
  $('#rawBaselineLabel').hidden=!rawBaseline;$('#rawUseBaseline').disabled=rawActive||hasFile;
  $('#rawBaselineName').textContent=rawBaseline?(hasFile?'Используется выбранный предыдущий файл.':'Предыдущий: '+rawBaseline.file+' · '+fmt(rawBaseline.n)+' строк. Сравнение по рассчитанному составу; изменение правил учитывается отдельно.'):'';
  $('#rawPreviousStatus').textContent=hasFile?'· файл выбран':prior==='baseline'?'· используется реестр на экране':rawCompareRequested?'· требуется для сравнения':'· необязательно';
  $('#rawClearPrevious').hidden=!hasFile;$('#rawClearPrevious').disabled=rawActive;
  for(const id of ['rawCurrent','rawPrevious','rawCurrentDate','rawPreviousDate','rawReasons','rawAutoAI','rawCurrentSheet','rawPreviousSheet'])$('#'+id).disabled=rawActive;
- rawRun.disabled=rawActive||(!use&&!checkReady('rawRules'))||!checkReady('rawCurrent')||(hasFile&&!checkReady('rawPrevious'))||(rawCompareRequested&&prior==='none');
+ rawRun.disabled=rawActive||(!use&&hasRulesFile&&!checkReady('rawRules'))||!checkReady('rawCurrent')||(hasFile&&!checkReady('rawPrevious'))||(rawCompareRequested&&prior==='none');
  rawRun.textContent=prior==='none'?'Рассчитать воронку':'Рассчитать и сравнить';
  $('#rawCancel').hidden=!rawActive;$('#rawClose').disabled=rawActive;
 }
@@ -641,11 +642,11 @@ function openRaw(compare=false){
  rawBaseline=realData()?current:null;rawCompareRequested=compare;
  rawDraft=current?.rulesConfig&&!current.demo&&!current.empty?{config:current.rulesConfig,name:current.rulesName||'Действующие правила',placementIds:[]}:null;
  $('#rawUseDraft').checked=!!rawDraft;
- resetRawRegistry('rawCurrent');resetRawRegistry('rawPrevious');
+ resetRawRegistry('rawCurrent');resetRawRegistry('rawPrevious');resetRawRegistry('rawRules');
  $('#rawCurrentDate').value='';$('#rawPreviousDate').value='';
  $('#rawUseBaseline').checked=!!rawBaseline;
  $('#rawTitle').textContent=compare?'Сравнить реестры':'Загрузить реестр';
- $('#rawRulesDetails').open=!rawDraft&&!checkReady('rawRules');
+ $('#rawRulesDetails').open=false;
  $('#rawPreviousDetails').open=compare&&!rawBaseline;
  $('#rawOptions').open=false;
  rawInfo.textContent=compare&&!rawBaseline?'Выберите текущий и предыдущий реестры.':'Выберите актуальный Excel.';
@@ -694,13 +695,14 @@ function calculateRaw(rules,registry,draft=null,sheet=""){
   }
   rawAbort=()=>fail('Расчёт отменён.');
   window.addEventListener('message',receive);
-  frame.onload=()=>{if(!ended)frame.contentWindow.postMessage({type:'neon-calculate-raw',request,rules,registry,sheet,rulesConfig:draft?.config||null,rulesName:draft?.name||'',reasons:$('#rawReasons').checked},location.origin)};
+  frame.onload=()=>{if(!ended)frame.contentWindow.postMessage({type:'neon-calculate-raw',request,rules,registry,sheet,rulesConfig:draft?.config||null,rulesName:draft?.name||'',useBuiltInRules:!draft&&!rules,reasons:$('#rawReasons').checked},location.origin)};
   frame.onerror=()=>fail('Не удалось загрузить локальный движок.');
   timeout=setTimeout(()=>fail('Превышено время расчёта. Проверьте файл и ресурсы браузера.'),20*60*1000);
-  frame.src='engine.html?v=4.13-audit';document.body.appendChild(frame);
+  frame.src='engine.html?v=4.14.1-rules';document.body.appendChild(frame);
  });
 }
 $('#rawLoadBtn').addEventListener('click',()=>openRaw());$('#compareLoadBtn').addEventListener('click',()=>openRaw(true));
+$('#rawClearRules').addEventListener('click',()=>resetRawRegistry('rawRules'));
 $('#rawClearPrevious').addEventListener('click',()=>{resetRawRegistry('rawPrevious');$('#rawPreviousDate').value='';refreshRaw()});
 for(const id of rawIds)$('#'+id).addEventListener('change',()=>inspectRawFile(id));
 for(const id of ['rawUseDraft','rawUseBaseline','rawCurrentSheet','rawPreviousSheet'])$('#'+id).addEventListener('change',refreshRaw);
@@ -710,10 +712,10 @@ $('#rawCancel').addEventListener('click',()=>{rawCancelled=true;rawAbort?.()});
 rawRun.addEventListener('click',async()=>{
  if(rawActive)return;
  const rules=$('#rawRules').files[0],cur=$('#rawCurrent').files[0],prev=$('#rawPrevious').files[0],draft=rawDraft&&$('#rawUseDraft').checked?rawDraft:null,baseline=rawPriorChoice()==='baseline'?rawBaseline:null;
- if(rawRun.disabled||(!rules&&!draft)||!cur)return;
+ if(rawRun.disabled||!cur)return;
  rawActive=true;rawCancelled=false;refreshRaw();let applied=false;
  try{
-  let a=baseline?W.cleanSnapshot(baseline):null;rawInfo.textContent='Загружаю текущий реестр…';const b=await calculateRaw(rules,cur,draft,rawSheet('rawCurrent'));const date=$('#rawCurrentDate').value,priorDate=$('#rawPreviousDate').value;if(date)b.observedAt=date+'T12:00:00Z';if(date&&((prev&&priorDate&&priorDate>=date)||(baseline?.observedAt&&String(baseline.observedAt).slice(0,10)>=date)))throw Error('Дата предыдущего реестра должна быть раньше текущего.');if(rawCancelled)throw Error('Расчёт отменён.');if(draft&&lastRaw?.ver===current?.ver&&lastRaw.cur===cur){rawInfo.textContent='Проверяю последствия правок…';const changes=await runAnalysis('preview',{previous:W.cleanSnapshot(current),current:b});if(!await confirmPreview(changes))throw Error('Применение отменено; прежние результаты сохранены.')}if(prev){rawInfo.textContent='Загружаю предыдущий реестр…';a=await calculateRaw(rules,prev,draft,rawSheet('rawPrevious'));if(priorDate)a.observedAt=priorDate+'T12:00:00Z'}if(rawCancelled)throw Error('Расчёт отменён.');const added=(draft?.placementIds||[]).filter(id=>!byId[id]&&b.map?.[id]!=null),fresh=added.filter(id=>!lockedPositions[id]),existing=added.length?existingGraphPositions():null;await acceptSnapshots(b,a,'Excel · '+(draft?.name||rules.name));applied=true;if(existing)preserveGraphPositions(existing);lastRaw={ver:b.ver,cur,prev,baseline};await autoSaveHistory(current,singleMode?null:previous);
+  let a=baseline?W.cleanSnapshot(baseline):null;rawInfo.textContent='Загружаю текущий реестр…';const b=await calculateRaw(rules,cur,draft,rawSheet('rawCurrent'));const date=$('#rawCurrentDate').value,priorDate=$('#rawPreviousDate').value;if(date)b.observedAt=date+'T12:00:00Z';if(date&&((prev&&priorDate&&priorDate>=date)||(baseline?.observedAt&&String(baseline.observedAt).slice(0,10)>=date)))throw Error('Дата предыдущего реестра должна быть раньше текущего.');if(rawCancelled)throw Error('Расчёт отменён.');if(draft&&lastRaw?.ver===current?.ver&&lastRaw.cur===cur){rawInfo.textContent='Проверяю последствия правок…';const changes=await runAnalysis('preview',{previous:W.cleanSnapshot(current),current:b});if(!await confirmPreview(changes))throw Error('Применение отменено; прежние результаты сохранены.')}if(prev){rawInfo.textContent='Загружаю предыдущий реестр…';a=await calculateRaw(rules,prev,draft,rawSheet('rawPrevious'));if(priorDate)a.observedAt=priorDate+'T12:00:00Z'}if(rawCancelled)throw Error('Расчёт отменён.');const added=(draft?.placementIds||[]).filter(id=>!byId[id]&&b.map?.[id]!=null),fresh=added.filter(id=>!lockedPositions[id]),existing=added.length?existingGraphPositions():null;await acceptSnapshots(b,a,'Excel · '+(b.rulesName||draft?.name||rules?.name||'Встроенные правила'));applied=true;if(existing)preserveGraphPositions(existing);lastRaw={ver:b.ver,cur,prev,baseline};await autoSaveHistory(current,singleMode?null:previous);
   rawDialog.close();if(fresh.length){draft.placementIds=[];beginPlacement(fresh)}else if(added.length){draft.placementIds=[];setMode('graph');focusBlock(added[0])}else if($('#rawAutoAI').checked&&aiConnected&&!aiRunning){openAuditAI();}
  }catch(e){if(applied){rawInfo.textContent='Расчёт выполнен. Ошибка отображения: '+e.message;setStatus(rawInfo.textContent+' · Откройте «Реестры → Контроль качества данных».')}else rawInfo.textContent='Ошибка: '+e.message+' · Данные не изменены.'}
  finally{rawActive=false;refreshRaw()}
