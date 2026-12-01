@@ -928,21 +928,49 @@ function aiUpdateScope(){
  $('#aiConnect').disabled=!!aiRunning;
  $('#aiCancel').hidden=!aiRunning;
  for(const b of $$('[data-ai-prompt]'))b.disabled=!available||!aiConnected||!!aiRunning;
- if(aiResult){const stale=!aiFresh();$('#aiStale').hidden=!stale;$('#aiExport').disabled=stale||!!aiRunning;for(const b of $$('#aiFocusLinks button'))b.disabled=stale||!!aiRunning||viewEdit||linkMode;}
+ if(aiResult){const stale=!aiFresh();$('#aiStale').hidden=!stale;$('#aiExport').disabled=stale||!!aiRunning;for(const b of $$('#aiFocusLinks button,#aiFacts button'))b.disabled=stale||!!aiRunning||viewEdit||linkMode;}
 }
 function aiStatus(text,state){const el=$('#aiStatus');el.textContent=text;el.dataset.state=state;$('#aiConnect').textContent=aiConnected?'Проверить':'Подключить'}
 function aiRun(timeout){const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeout);aiRunning={c,timer};aiUpdateScope();return aiRunning}
 function aiDone(run){clearTimeout(run.timer);if(aiRunning===run)aiRunning=null;aiUpdateScope()}
 function aiOpen(){const panel=$('#aiPanel');if(!panel.hidden){aiClose();return}panel.hidden=false;$('#aiBtn').setAttribute('aria-expanded','true');$('#inspector').classList.remove('open');aiUpdateScope();$('#aiConnect').focus()}
 function aiClose(){if(aiRunning)aiRunning.c.abort();$('#aiPanel').hidden=true;$('#aiBtn').setAttribute('aria-expanded','false');$('#aiBtn').focus()}
+function aiShowBlock(code){
+ if(!aiFresh()||!Object.hasOwn(byId,code)||viewEdit||linkMode||aiRunning)return;
+ aiClose();if(!singleMode&&display!=='compare')setMode('compare');if(branch!=='all')chooseBranch('all');focusBlock(code);setSpotlight(true,code);
+}
+function aiShowRoute(from,to){
+ if(!aiFresh()||singleMode||viewEdit||linkMode||aiRunning)return;
+ const route=analysis.flows.find(r=>r.from===from&&r.to===to);if(!route)return;
+ aiClose();if(display!=='compare')setMode('compare');if(branch!=='all')chooseBranch('all');
+ flowLimit=0;$('#flowLimit').value='0';focusOnly=false;playing=!motionReduced();setSpotlight(true,to);syncFlows();
+ const index=filteredFlows.indexOf(route);if(index>=0)selectFlow(index,true);
+}
+function aiRenderFacts(){
+ const {context,kind}=aiResult,facts=AI.buildFacts(context,kind),box=$('#aiFacts');box.replaceChildren();
+ const element=(tag,cls,t)=>{const e=document.createElement(tag);e.className=cls||'';if(t!=null)e.textContent=t;return e};
+ box.appendChild(element('h3','ai-facts-title',facts.title+' · из расчёта'));
+ if(facts.metrics.length){const grid=element('div','ai-metrics');for(const m of facts.metrics){const tile=element('div','ai-metric');tile.append(element('small','',m.name),element('strong','',fmt(m.value)));grid.appendChild(tile)}box.appendChild(grid)}
+ if(facts.comparison&&kind!=='attention'){
+  box.appendChild(element('h4','ai-facts-subtitle',kind==='selected'?'Подтверждённые маршруты блока':'Крупнейшие подтверждённые маршруты'));
+  if(!facts.routes.length)box.appendChild(element('p','ai-facts-note','В переданной сводке однозначных маршрутов нет.'));
+  for(const r of facts.routes){const b=element('button','ai-route-item');b.type='button';b.title='Показать этот переход на схеме';
+   const path=element('span','ai-route-path');path.append(element('small','','Из: '+r.fromName),element('small','','В: '+r.toName));b.append(path,element('strong','',fmt(r.count)+' ID →'));b.addEventListener('click',()=>aiShowRoute(r.from,r.to));box.appendChild(b)}
+ }else if(!facts.comparison)box.appendChild(element('p','ai-facts-note','Загружен один реестр. Для анализа переходов нужен предыдущий снимок.'));
+ if(facts.issues.length){box.appendChild(element('h4','ai-facts-subtitle','Что проверить'));for(const item of facts.issues){
+  const b=element('button','ai-issue-item');b.type='button';b.append(element('strong','',item.name),element('small','',item.items.map(([name,n])=>name+(n==null?'':': '+fmt(n))).join(' · ')));b.addEventListener('click',()=>aiShowBlock(item.code));box.appendChild(b)
+ }}
+ if(facts.partial)box.appendChild(element('p','ai-facts-note','Показана ограниченная выборка блоков и маршрутов, не вся схема.'));
+ box.appendChild(element('p','ai-facts-note','Вход и выход состава блока ≠ подтверждённый переход. Направления показаны отдельно.'));
+}
 function aiRenderResult(){
- const {context,reply}=aiResult;$('#aiResult').hidden=false;$('#aiEmpty').hidden=true;$('#aiAnswer').textContent=reply.answer;
+ const {context,reply}=aiResult;$('#aiResult').hidden=false;$('#aiEmpty').hidden=true;aiRenderFacts();
+ $('#aiAnswer').textContent=reply?AI.readableAnswer(reply.answer,context):'Формируется локальное пояснение…';
  const links=$('#aiFocusLinks');links.replaceChildren();
- const titles=new Map(context.blocks.map(b=>[b[0],b[1]]));
- for(const code of reply.focus){
-  const button=document.createElement('button');button.type='button';button.textContent='◎ На схеме: '+titles.get(code)+' · '+code;
-  button.addEventListener('click',()=>{if(!aiFresh()||!Object.hasOwn(byId,code)||viewEdit||linkMode)return;aiClose();if(!singleMode&&display!=='compare')setMode('compare');if(branch!=='all')chooseBranch('all');focusBlock(code);setSpotlight(true,code)});
-  links.appendChild(button)
+ const titles=AI.displayNames(context);
+ for(const code of reply?.focus||[]){
+  const button=document.createElement('button');button.type='button';button.textContent='◎ На схеме: '+titles.get(code);
+  button.addEventListener('click',()=>aiShowBlock(code));links.appendChild(button)
  }
  const evidence=$('#aiEvidence');evidence.replaceChildren();
  const line=t=>{const el=document.createElement('div');el.textContent=t;evidence.appendChild(el)};
@@ -950,7 +978,7 @@ function aiRenderResult(){
  line('Блоки '+context.blocks.length+' / '+context.blockCount+' · маршруты '+context.routes.length+' / '+context.routeCount+'. Если показана выборка, вывод относится только к ней.');
  for(const [name,n] of context.totals)line(name+': '+fmt(n));
  for(const [code,name,parent,calculated,before,now,entered,left,previousDebt,debt,known,attention] of context.blocks){
-  line(name+' · '+code+' — '+(calculated?(before!=null?fmt(before)+' → ':'')+fmt(now)+' строк': 'не рассчитан')+
+  line((titles.get(code)||name)+' — '+(calculated?(before!=null?fmt(before)+' → ':'')+fmt(now)+' строк': 'не рассчитан')+
     (entered!=null?' · вход '+fmt(entered)+' ID, выход '+fmt(left)+' ID':'')+(debt!=null?' · известный долг '+fmt(debt)+' ₽ ('+fmt(known)+' строк)':'')+
     (attention.length?' · '+attention.map(a=>a[0]+(a[1]==null?'':': '+fmt(a[1]))).join('; '):''));
  }
@@ -959,33 +987,32 @@ function aiRenderResult(){
 }
 async function aiConnect(){
  if(aiRunning)return;const run=aiRun(20000);aiConnected=false;aiStatus('Проверяю локальную модель…','busy');$('#aiProgress').textContent='Подключение…';
- try{await AI.check(run.c.signal);if(run.c.signal.aborted)throw Error('Отменено');aiConnected=true;aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Готово. Задайте вопрос.'}
+ try{await AI.check(run.c.signal);if(run.c.signal.aborted)throw Error('Отменено');aiConnected=true;aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Готово. Задайте вопрос.';$('#aiEmpty p').textContent='Модель подключена. Выберите быстрый вопрос или напишите свой.'}
  catch(e){aiStatus(run.c.signal.aborted?'Подключение отменено или истекло':'Не подключён','error');$('#aiProgress').textContent=run.c.signal.aborted?'Повторите проверку.':e.message;$('#aiPanel .ai-setup').open=true}
  finally{aiDone(run)}
 }
-async function aiAsk(){
+async function aiAsk(kind='custom'){
  const context=aiContext(),question=$('#aiQuestion').value.trim();if(!aiConnected||aiRunning||!context||!question)return;
  const job=computeJob,source=current,capturedAnalysis=analysis;
- const run=aiRun(180000);$('#aiProgress').textContent='Локальный анализ… На CPU может занять несколько минут.';aiStatus('Генерирую ответ…','busy');aiResult=null;$('#aiResult').hidden=true;
- $('#aiEmpty').hidden=false;$('#aiEmpty p').textContent='Модель анализирует сводку. Можно отменить запрос.';
+ const run=aiRun(180000);$('#aiProgress').textContent='Локальный анализ… На CPU может занять несколько минут.';aiStatus('Генерирую ответ…','busy');aiResult={context,reply:null,question,kind,job,source,analysis:capturedAnalysis};aiRenderResult();$('#aiResult').scrollIntoView({block:'start',behavior:'smooth'});
  try{
   const reply=await AI.ask(question,context,run.c.signal);if(run.c.signal.aborted)throw Error('Отменено');
-  aiResult={context,reply,question,job,source,analysis:capturedAnalysis};aiRenderResult();aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Ответ сформирован. Сверьте выводы с цифрами.';
- }catch(e){if(!run.c.signal.aborted){aiStatus('Ошибка запроса','error');$('#aiProgress').textContent=e.message}else{aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Запрос отменён или истекло время ожидания.'}$('#aiEmpty p').textContent='Повторите запрос или проверьте подключение.'}
+  aiResult.reply=reply;aiRenderResult();aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Ответ сформирован. Сверьте выводы с цифрами.';
+ }catch(e){if(!run.c.signal.aborted){aiStatus('Ошибка запроса','error');$('#aiProgress').textContent=e.message}else{aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Запрос отменён или истекло время ожидания.'}$('#aiAnswer').textContent='Пояснение не получено. Проверенные показатели выше доступны независимо от модели.'}
  finally{aiDone(run)}
 }
 async function aiDownload(){
- if(!aiFresh()||aiRunning)return;const {context:c,reply,question}=aiResult,b=$('#aiExport'),names=new Map(c.blocks.map(x=>[x[0],x[1]]));b.disabled=true;
+ if(!aiFresh()||aiRunning)return;const {context:c,reply,question,kind}=aiResult,b=$('#aiExport'),names=AI.displayNames(c),facts=AI.buildFacts(c,kind);b.disabled=true;
  try{await W.exportXlsx([
-  {name:'Анализ ИИ',rows:[['Показатель','Значение'],['Тип',c.type],['Сравнение',c.comparison?'Два снимка':'Один снимок'],['Блок',names.get(c.selected)||'—'],['Фильтры',c.filters.active?'Активны':'Не активны'],['Вопрос',question],['Ответ Qwen3 4B',reply.answer],['Примечание','Текст ИИ требует проверки. Подтверждённые переходы — между снимками, не журнал событий.'],['Охват блоков',c.blocks.length+' / '+c.blockCount],['Охват маршрутов',c.routes.length+' / '+c.routeCount],...c.totals]},
+  {name:'Анализ ИИ',rows:[['Показатель','Значение'],['Тип',c.type],['Сравнение',c.comparison?'Два снимка':'Один снимок'],['Блок',names.get(c.selected)||'—'],['Фильтры',c.filters.active?'Активны':'Не активны'],['Вопрос',question],['Пояснение Qwen3 4B',reply?AI.readableAnswer(reply.answer,c):'Не получено'],['Проверенная сводка из расчёта',''],...facts.metrics.map(m=>[m.name,m.value]),...facts.routes.map(r=>[r.fromName+' → '+r.toName,r.count]),...facts.issues.map(r=>[r.name,r.items.map(([n,v])=>n+(v==null?'':': '+v)).join('; ')]),['Примечание','Текст ИИ требует проверки. Подтверждённые переходы — между снимками, не журнал событий.'],['Охват блоков',c.blocks.length+' / '+c.blockCount],['Охват маршрутов',c.routes.length+' / '+c.routeCount],...c.totals.filter(([n])=>!facts.metrics.some(m=>m.name===n))]},
   {name:'Блоки',rows:[c.blockColumns,...c.blocks.map(r=>r.map((v,i)=>i===11?v.map(a=>a.join(': ')).join('; '):v===null?'':typeof v==='boolean'?(v?'Да':'Нет'):v))]},
-  {name:'Переходы',rows:[['Из блока','В блок','Подтверждено ID'],...c.routes.map(r=>[names.get(r[0])+' · '+r[0],names.get(r[1])+' · '+r[1],r[2]])]}
+  {name:'Переходы',rows:[['Из блока','В блок','Подтверждено ID'],...c.routes.map(r=>[names.get(r[0]),names.get(r[1]),r[2]])]}
  ],'NEON_FLOW_ИИ_аналитика.xlsx');$('#aiProgress').textContent='Отчёт Excel подготовлен.'}
  catch(e){$('#aiProgress').textContent='Ошибка Excel: '+e.message}finally{aiUpdateScope()}
 }
 $('#aiBtn').addEventListener('click',aiOpen);$('#aiClose').addEventListener('click',aiClose);$('#aiConnect').addEventListener('click',aiConnect);
 $('#aiForm').addEventListener('submit',e=>{e.preventDefault();aiAsk()});$('#aiCancel').addEventListener('click',()=>aiRunning?.c.abort());$('#aiExport').addEventListener('click',aiDownload);
-for(const b of $$('[data-ai-prompt]'))b.addEventListener('click',()=>{$('#aiQuestion').value=b.dataset.aiPrompt;aiAsk()});
+for(const b of $$('[data-ai-prompt]'))b.addEventListener('click',()=>{$('#aiQuestion').value=b.dataset.aiPrompt;aiAsk(b.dataset.aiKind)});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#aiPanel').hidden){aiClose()}});
 
 startEmpty();
