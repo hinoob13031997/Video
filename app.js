@@ -338,6 +338,7 @@ function chooseNode(id,go){
 }
 function highlight(){
  if(!analysis)return;
+ aiUpdateScope();
  const target=spotlightOn?selected: hoveredNode||selected,s=$('#search').value.trim().toLowerCase(),incoming=new Set(),outgoing=new Set();
  const links=structuralLinks();for(const e of links){if(e.to===target)incoming.add(e.from);if(e.from===target)outgoing.add(e.to)}if(prefs.chain&&!spotlightOn){let changed=true;while(changed){changed=false;for(const e of links.filter(x=>x.kind==='parent')){if(incoming.has(e.to)&&!incoming.has(e.from)&&e.from!==target){incoming.add(e.from);changed=true}if(outgoing.has(e.from)&&!outgoing.has(e.to)&&e.to!==target){outgoing.add(e.to);changed=true}}}}
  const routes=display==='compare'?displayedRoutes():[],f=routes.find(r=>r.key===activeRouteKey);const sourceIds=new Set(routes.map(r=>r.from)),targetIds=new Set(routes.map(r=>r.to)),peers=spotlightOn?spotlightPeers(target,links,routes):null;
@@ -593,7 +594,7 @@ async function readInput(file){const lower=file.name.toLowerCase();let raw;if(lo
  if(validSnap(raw))return{snapshot:raw,previous:validSnap(raw.previous)?raw.previous:null};if(validSnap(raw.current))return{snapshot:raw.current,previous:validSnap(raw.previous)?raw.previous:null};throw Error('Неверная структура публикации: нужны ids, map, sets');}
 let imported={old:null,new:null};async function loadChoice(file,which){const textEl=$(which==='old'?'#priorInfo':'#currentInfo');const loading=$('#loadInfo');loading.textContent='Чтение: '+file.name+'…';$('#applyFiles').disabled=true;try{const result=await readInput(file);imported[which]=result;textEl.textContent=`✓ ${file.name} · ${fmt(result.snapshot.n)} строк${result.previous?' · есть предыдущая публикация':''}${result.snapshot.warning?' · '+result.snapshot.warning:''}`;loading.textContent='Файл обработан локально.';$('#applyFiles').disabled=!(imported.new||imported.old)}catch(e){imported[which]=null;textEl.textContent='Ошибка: '+e.message;loading.textContent='Данные не изменены';$('#applyFiles').disabled=!(imported.new||imported.old)}}
 async function applyImports(){try{const cur=imported.new?.snapshot||imported.old?.snapshot;const prev=imported.old&&imported.new?imported.old.snapshot:imported.new?.previous||imported.old?.previous;if(!cur)throw Error('Выберите текущий снимок.');await acceptSnapshots(cur,prev,'Загруженные снимки');$('#uploadDialog').close();}catch(e){$('#loadInfo').textContent='Ошибка сравнения: '+e.message}}
-async function recompute(reset=false){if(!previous||!current)return;const start=performance.now(),job=++computeJob;maskCache.clear();distributionCache.clear();attentionDiagnostics=[];attentionChecked=false;attentionChecking=false;attentionError='';if(current.n+(singleMode?0:previous.n)>=100000&&typeof Worker!=='undefined'){document.body.classList.add('computing');setStatus('Сравнение и статистика · локальный фоновый поток…');try{const r=await runAnalysis('compare',{current:W.cleanSnapshot(current),previous:singleMode?null:W.cleanSnapshot(previous),ids:nodeIds.slice(),opts:filterOptions()});if(job!==computeJob)return;currentStats=r.currentStats;previousStats=r.previousStats;analysis=r.analysis}catch(e){if(job!==computeJob)return;setStatus('Ошибка фонового расчёта: '+e.message);throw e}finally{if(job===computeJob)document.body.classList.remove('computing')}}else{currentStats=W.allStats(current,masksFor(current),nodeIds);previousStats=previous===current?currentStats:W.allStats(previous,masksFor(previous),nodeIds);analysis=singleMode?emptySingleAnalysis(current):analyze(previous,current);}indexCategoryCounts();if(reset)flowIndex=0;syncFlows();renderDiagram(reset);if(reset&&display==='compare')fitZoom();renderInspector();updateDataSummary();if(current.empty){setStatus('Загрузите реестр для начала работы.');return}if(singleMode){setStatus('Текущий реестр рассчитан локально · '+fmt(current.n)+' строк · '+(rawWarnings?'Предупреждения: '+rawWarnings:'для сравнения загрузите предыдущий реестр'));return;}setStatus(`${current.demo?'Демо':'Реальные наборы'} · ${fmt(analysis.cleanMoves)} однозначных изменений · ${fmt(analysis.ambiguous)} неоднозначных · ${fmt(analysis.ruleAffected)} затронуты правилами · дублей ID исключено ${fmt(analysis.skipped)} · обработано за ${((performance.now()-start)/1000).toFixed(1)} с`)}
+async function recompute(reset=false){if(!previous||!current)return;const start=performance.now(),job=++computeJob;aiUpdateScope();maskCache.clear();distributionCache.clear();attentionDiagnostics=[];attentionChecked=false;attentionChecking=false;attentionError='';if(current.n+(singleMode?0:previous.n)>=100000&&typeof Worker!=='undefined'){document.body.classList.add('computing');aiUpdateScope();setStatus('Сравнение и статистика · локальный фоновый поток…');try{const r=await runAnalysis('compare',{current:W.cleanSnapshot(current),previous:singleMode?null:W.cleanSnapshot(previous),ids:nodeIds.slice(),opts:filterOptions()});if(job!==computeJob)return;currentStats=r.currentStats;previousStats=r.previousStats;analysis=r.analysis}catch(e){if(job!==computeJob)return;setStatus('Ошибка фонового расчёта: '+e.message);throw e}finally{if(job===computeJob){document.body.classList.remove('computing');aiUpdateScope()}}}else{currentStats=W.allStats(current,masksFor(current),nodeIds);previousStats=previous===current?currentStats:W.allStats(previous,masksFor(previous),nodeIds);analysis=singleMode?emptySingleAnalysis(current):analyze(previous,current);}indexCategoryCounts();if(reset)flowIndex=0;syncFlows();renderDiagram(reset);if(reset&&display==='compare')fitZoom();renderInspector();updateDataSummary();if(current.empty){setStatus('Загрузите реестр для начала работы.');return}if(singleMode){setStatus('Текущий реестр рассчитан локально · '+fmt(current.n)+' строк · '+(rawWarnings?'Предупреждения: '+rawWarnings:'для сравнения загрузите предыдущий реестр'));return;}setStatus(`${current.demo?'Демо':'Реальные наборы'} · ${fmt(analysis.cleanMoves)} однозначных изменений · ${fmt(analysis.ambiguous)} неоднозначных · ${fmt(analysis.ruleAffected)} затронуты правилами · дублей ID исключено ${fmt(analysis.skipped)} · обработано за ${((performance.now()-start)/1000).toFixed(1)} с`)}
 let timer=null;function turnDemo(){cancelPlacement(false);spotlightOn=false;linkMode=false;linkFrom=null;attentionOpen=false;mapView='count';$('#mapView').value='count';singleMode=false;rawWarnings='';playing=!motionReduced();focusOnly=false;activeRouteKey=null;setSchema();const pair=makeDemo();previous=prepareSnapshot(pair[0]);current=prepareSnapshot(pair[1]);$('#welcome').hidden=true;$('#minAmt').value='';$('#deathFilter').value='all';cessionSelected.clear();restoreLayout();syncCompareControls();$('#sourceLabel').textContent='Демо · условные данные';display='vertical';branch='all';collapsed=false;$('#branchMobile').value='all';setBranchButtons();setModeButtons();recompute(true)}
 $$('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
 function chooseBranch(value){branch=value;saveViewSoon();$('#branchMobile').value=value;setBranchButtons();flowIndex=0;syncFlows();highlight();if(display==='compare'){activeRouteKey=null;showFlow();fitZoom();return}const p=viewPositions[value==='all'?'root':value];if(p)board.scrollTo({left:Math.max(0,p.x*scale-board.clientWidth/2),top:Math.max(0,(p.y-22)*scale),behavior:'smooth'});}
@@ -897,5 +898,95 @@ grip.addEventListener('pointerdown',e=>{e.preventDefault();grip.setPointerCaptur
 document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)){menu.remove();menu=null}});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu){menu.remove();menu=null}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search').focus()}});
 document.body.classList.toggle('inspector-pinned',!!prefs.pinInspector);$('#pinInspector').setAttribute('aria-pressed',String(!!prefs.pinInspector));if(prefs.inspectorWidth)document.body.style.setProperty('--inspector-width',prefs.inspectorWidth+'px');
+
+// Optional local AI: only a deliberately constructed aggregate reaches the API.
+const AI=window.FlowLocalAI;
+let aiConnected=false,aiRunning=null,aiResult=null;
+function aiContext(){
+ if(!current||current.empty||!analysis||document.body.classList.contains('computing'))return null;
+ const f=filterOptions();
+ return AI.makeContext({
+  demo:!!current.demo,comparison:!singleMode,selected,
+  filters:{active:f.sum>0||f.death!=='all'||f.cessions.size>0,death:f.death,minDebt:f.sum,cessionCount:f.cessions.size},
+  blocks:nodes.map(n=>{
+   const a=currentStats[n.id],b=previousStats[n.id];
+   return {code:n.id,name:blockLabel(n.id),parent:n.p,calculated:!!a&&!a.noRule&&!!current.bitsets[n.id],beforeCalculated:!singleMode&&!!b&&!b.noRule&&!!previous?.bitsets[n.id],
+    now:a?.count,before:b?.count,entered:analysis.blockAdded[n.id],left:analysis.blockRemoved[n.id],known:a?.known,debt:a?.sum,previousKnown:b?.known,previousDebt:b?.sum,
+    attention:(attentionMap.get(n.id)||[]).map(r=>({kind:r.label,count:r.count}))};
+  }),
+  routes:singleMode?[]:analysis.flows.map(r=>({from:r.from,to:r.to,count:r.count})),
+  groups:singleMode?[]:[{name:'Подтверждённые переходы',count:analysis.cleanMoves},...comparisonGroups().map(([name,rows])=>({name,count:rows?.length||0})),{name:'Без смены блока (ID)',count:analysis.unchanged},{name:'Без ID (строк в обоих реестрах)',count:analysis.missing}]
+ });
+}
+function aiFresh(){return !!aiResult&&aiResult.job===computeJob&&aiResult.source===current&&aiResult.analysis===analysis}
+function aiUpdateScope(){
+ if($('#aiPanel').hidden)return;
+ const available=!!current&&!current.empty&&!!analysis&&!document.body.classList.contains('computing');
+ $('#aiScope').textContent=available?(current.demo?'Демо':'Рабочие данные')+' · '+(singleMode?'один реестр':'сравнение')+' · '+blockLabel(selected):'Загрузите и рассчитайте реестр или демо';
+ $('#aiSend').disabled=!available||!aiConnected||!!aiRunning;
+ $('#aiQuestion').disabled=!!aiRunning;
+ $('#aiConnect').disabled=!!aiRunning;
+ $('#aiCancel').hidden=!aiRunning;
+ for(const b of $$('[data-ai-prompt]'))b.disabled=!available||!aiConnected||!!aiRunning;
+ if(aiResult){const stale=!aiFresh();$('#aiStale').hidden=!stale;$('#aiExport').disabled=stale||!!aiRunning;for(const b of $$('#aiFocusLinks button'))b.disabled=stale||!!aiRunning||viewEdit||linkMode;}
+}
+function aiStatus(text,state){const el=$('#aiStatus');el.textContent=text;el.dataset.state=state;$('#aiConnect').textContent=aiConnected?'Проверить':'Подключить'}
+function aiRun(timeout){const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeout);aiRunning={c,timer};aiUpdateScope();return aiRunning}
+function aiDone(run){clearTimeout(run.timer);if(aiRunning===run)aiRunning=null;aiUpdateScope()}
+function aiOpen(){const panel=$('#aiPanel');if(!panel.hidden){aiClose();return}panel.hidden=false;$('#aiBtn').setAttribute('aria-expanded','true');$('#inspector').classList.remove('open');aiUpdateScope();$('#aiConnect').focus()}
+function aiClose(){if(aiRunning)aiRunning.c.abort();$('#aiPanel').hidden=true;$('#aiBtn').setAttribute('aria-expanded','false');$('#aiBtn').focus()}
+function aiRenderResult(){
+ const {context,reply}=aiResult;$('#aiResult').hidden=false;$('#aiEmpty').hidden=true;$('#aiAnswer').textContent=reply.answer;
+ const links=$('#aiFocusLinks');links.replaceChildren();
+ const titles=new Map(context.blocks.map(b=>[b[0],b[1]]));
+ for(const code of reply.focus){
+  const button=document.createElement('button');button.type='button';button.textContent='◎ На схеме: '+titles.get(code)+' · '+code;
+  button.addEventListener('click',()=>{if(!aiFresh()||!Object.hasOwn(byId,code)||viewEdit||linkMode)return;aiClose();if(!singleMode&&display!=='compare')setMode('compare');if(branch!=='all')chooseBranch('all');focusBlock(code);setSpotlight(true,code)});
+  links.appendChild(button)
+ }
+ const evidence=$('#aiEvidence');evidence.replaceChildren();
+ const line=t=>{const el=document.createElement('div');el.textContent=t;evidence.appendChild(el)};
+ line(context.type+' · '+(context.comparison?'два снимка':'один снимок')+' · '+(context.filters.active?'фильтры активны':'без фильтров')+'. Выбран: '+(titles.get(context.selected)||'—')+'.');
+ line('Блоки '+context.blocks.length+' / '+context.blockCount+' · маршруты '+context.routes.length+' / '+context.routeCount+'. Если показана выборка, вывод относится только к ней.');
+ for(const [name,n] of context.totals)line(name+': '+fmt(n));
+ for(const [code,name,parent,calculated,before,now,entered,left,previousDebt,debt,known,attention] of context.blocks){
+  line(name+' · '+code+' — '+(calculated?(before!=null?fmt(before)+' → ':'')+fmt(now)+' строк': 'не рассчитан')+
+    (entered!=null?' · вход '+fmt(entered)+' ID, выход '+fmt(left)+' ID':'')+(debt!=null?' · известный долг '+fmt(debt)+' ₽ ('+fmt(known)+' строк)':'')+
+    (attention.length?' · '+attention.map(a=>a[0]+(a[1]==null?'':': '+fmt(a[1]))).join('; '):''));
+ }
+ for(const [from,to,n] of context.routes)line((titles.get(from)||from)+' → '+(titles.get(to)||to)+': '+fmt(n)+' ID');
+ aiUpdateScope();
+}
+async function aiConnect(){
+ if(aiRunning)return;const run=aiRun(20000);aiConnected=false;aiStatus('Проверяю локальную модель…','busy');$('#aiProgress').textContent='Подключение…';
+ try{await AI.check(run.c.signal);if(run.c.signal.aborted)throw Error('Отменено');aiConnected=true;aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Готово. Задайте вопрос.'}
+ catch(e){aiStatus(run.c.signal.aborted?'Подключение отменено или истекло':'Не подключён','error');$('#aiProgress').textContent=run.c.signal.aborted?'Повторите проверку.':e.message;$('#aiPanel .ai-setup').open=true}
+ finally{aiDone(run)}
+}
+async function aiAsk(){
+ const context=aiContext(),question=$('#aiQuestion').value.trim();if(!aiConnected||aiRunning||!context||!question)return;
+ const job=computeJob,source=current,capturedAnalysis=analysis;
+ const run=aiRun(180000);$('#aiProgress').textContent='Локальный анализ… На CPU может занять несколько минут.';aiStatus('Генерирую ответ…','busy');aiResult=null;$('#aiResult').hidden=true;
+ $('#aiEmpty').hidden=false;$('#aiEmpty p').textContent='Модель анализирует сводку. Можно отменить запрос.';
+ try{
+  const reply=await AI.ask(question,context,run.c.signal);if(run.c.signal.aborted)throw Error('Отменено');
+  aiResult={context,reply,question,job,source,analysis:capturedAnalysis};aiRenderResult();aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Ответ сформирован. Сверьте выводы с цифрами.';
+ }catch(e){if(!run.c.signal.aborted){aiStatus('Ошибка запроса','error');$('#aiProgress').textContent=e.message}else{aiStatus('● Qwen3 4B доступна','ready');$('#aiProgress').textContent='Запрос отменён или истекло время ожидания.'}$('#aiEmpty p').textContent='Повторите запрос или проверьте подключение.'}
+ finally{aiDone(run)}
+}
+async function aiDownload(){
+ if(!aiFresh()||aiRunning)return;const {context:c,reply,question}=aiResult,b=$('#aiExport'),names=new Map(c.blocks.map(x=>[x[0],x[1]]));b.disabled=true;
+ try{await W.exportXlsx([
+  {name:'Анализ ИИ',rows:[['Показатель','Значение'],['Тип',c.type],['Сравнение',c.comparison?'Два снимка':'Один снимок'],['Блок',names.get(c.selected)||'—'],['Фильтры',c.filters.active?'Активны':'Не активны'],['Вопрос',question],['Ответ Qwen3 4B',reply.answer],['Примечание','Текст ИИ требует проверки. Подтверждённые переходы — между снимками, не журнал событий.'],['Охват блоков',c.blocks.length+' / '+c.blockCount],['Охват маршрутов',c.routes.length+' / '+c.routeCount],...c.totals]},
+  {name:'Блоки',rows:[c.blockColumns,...c.blocks.map(r=>r.map((v,i)=>i===11?v.map(a=>a.join(': ')).join('; '):v===null?'':typeof v==='boolean'?(v?'Да':'Нет'):v))]},
+  {name:'Переходы',rows:[['Из блока','В блок','Подтверждено ID'],...c.routes.map(r=>[names.get(r[0])+' · '+r[0],names.get(r[1])+' · '+r[1],r[2]])]}
+ ],'NEON_FLOW_ИИ_аналитика.xlsx');$('#aiProgress').textContent='Отчёт Excel подготовлен.'}
+ catch(e){$('#aiProgress').textContent='Ошибка Excel: '+e.message}finally{aiUpdateScope()}
+}
+$('#aiBtn').addEventListener('click',aiOpen);$('#aiClose').addEventListener('click',aiClose);$('#aiConnect').addEventListener('click',aiConnect);
+$('#aiForm').addEventListener('submit',e=>{e.preventDefault();aiAsk()});$('#aiCancel').addEventListener('click',()=>aiRunning?.c.abort());$('#aiExport').addEventListener('click',aiDownload);
+for(const b of $$('[data-ai-prompt]'))b.addEventListener('click',()=>{$('#aiQuestion').value=b.dataset.aiPrompt;aiAsk()});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#aiPanel').hidden){aiClose()}});
+
 startEmpty();
 })();
