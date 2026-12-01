@@ -19,11 +19,14 @@ test('registry hub has precisely four daily actions; settings and advanced prese
  const settings=html.slice(html.indexOf('<dialog id="settingsDialog"'),html.indexOf('</dialog>',html.indexOf('<dialog id="settingsDialog"')));
  for(const id of ['rulesBtn','newBlockBtn','backupBtn','restoreBackupBtn','demoBtn'])assert.ok(settings.includes('id="'+id+'"'));
 });
-test('first load requires validated rules and registry; explicit compare requires previous registry',()=>{
+test('first load uses synced built-in rules without a rules file; compare still requires previous',()=>{
  const h=fieldHarness({empty:true});
- h.ctx.openRaw(true);assert.equal(h.rawRun.disabled,true);assert.equal(h.$('#rawRulesDetails').open,true);assert.equal(h.$('#rawPreviousDetails').open,true);assert.equal(h.$('#rawBaselineLabel').hidden,true);
- h.select('rawCurrent','today.xlsx');h.select('rawRules','rules.xlsx');assert.equal(h.rawRun.disabled,true);
+ h.ctx.openRaw(true);assert.equal(h.rawRun.disabled,true);assert.equal(h.$('#rawRulesDetails').open,false);assert.match(h.$('#rawRuleStatus').textContent,/01.12.2026/);assert.equal(h.$('#rawPreviousDetails').open,true);assert.equal(h.$('#rawBaselineLabel').hidden,true);
+ h.select('rawCurrent','today.xlsx');assert.equal(h.rawRun.disabled,true);
  h.select('rawPrevious','yesterday.xlsx');assert.equal(h.ctx.rawPriorChoice(),'file');assert.equal(h.rawRun.disabled,false);assert.equal(h.rawRun.textContent,'Рассчитать и сравнить');
+ h.$('#rawRules').files=[{name:'bad.xlsx'}];h.ctx.refreshRaw();assert.equal(h.rawRun.disabled,true);
+ h.select('rawRules','rules.xlsx');assert.equal(h.rawRun.disabled,false);assert.match(h.$('#rawRuleStatus').textContent,/файл проверен/);
+ h.ctx.resetRawRegistry('rawRules');h.ctx.refreshRaw();assert.equal(h.rawRun.disabled,false);assert.match(h.$('#rawRuleStatus').textContent,/01.12.2026/);
 });
 test('repeat load uses applied rules and the current snapshot; explicit file overrides baseline',()=>{
  const h=fieldHarness({file:'first.xlsx',n:12,rulesName:'rules.xlsx',rulesConfig:{a:{c:[]}}});
@@ -31,6 +34,7 @@ test('repeat load uses applied rules and the current snapshot; explicit file ove
  h.ctx.openRaw();assert.equal(h.$('#rawCurrent').files.length,0);assert.equal(h.$('#rawPrevious').files.length,0);
  assert.equal(h.$('#rawUseDraft').checked,true);assert.equal(h.$('#rawRulesDetails').open,false);assert.equal(h.ctx.rawPriorChoice(),'baseline');assert.equal(h.$('#rawUseBaseline').checked,true);
  h.select('rawCurrent','new.xlsx');assert.equal(h.rawRun.disabled,false);
+ h.$('#rawUseDraft').checked=false;h.ctx.refreshRaw();assert.equal(h.rawRun.disabled,false);assert.match(h.$('#rawRuleStatus').textContent,/01.12.2026/);h.$('#rawUseDraft').checked=true;h.ctx.refreshRaw();
  h.select('rawPrevious','earlier.xlsx');assert.equal(h.ctx.rawPriorChoice(),'file');assert.equal(h.$('#rawUseBaseline').disabled,true);
  h.$('#rawPrevious').value='';h.ctx.refreshRaw();assert.equal(h.ctx.rawPriorChoice(),'baseline');
  h.$('#rawUseBaseline').checked=false;h.ctx.refreshRaw();assert.equal(h.ctx.rawPriorChoice(),'none');assert.equal(h.rawRun.disabled,false);assert.equal(h.rawRun.textContent,'Рассчитать воронку');
