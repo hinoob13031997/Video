@@ -48,6 +48,31 @@ test('CSP enables only loopback, and AI script precedes controller; no HTML inte
  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8'),js=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
  assert.match(html,/connect-src http:\/\/127\.0\.0\.1:11434;/);assert.match(html,/id="aiPanel"[^>]*hidden/);
  assert.ok(html.indexOf('src="local-ai.js')<html.indexOf('src="app.js'));
- assert.match(js,/\$\('#aiAnswer'\)\.textContent=reply\.answer/);
+ assert.match(js,/\$\('#aiAnswer'\)\.textContent=reply\?AI\.readableAnswer\(reply\.answer,context\)/);
  assert.match(js,/aiResult\.job===computeJob/);
+});
+test('verified facts use exact totals and independently sort directional routes',()=>{
+ const c=AI.makeContext({comparison:true,selected:'A1c',blocks:[
+  {code:'root',name:'Все должники',calculated:true,beforeCalculated:true,before:3770,now:3888},
+  {code:'A1',name:'Правопреемство должника'},{code:'A2',name:'Правопреемство взыскателя'},
+  {code:'A1c',name:'На рассмотрении',parent:'A1',calculated:true,beforeCalculated:true,now:190,before:188},
+  {code:'A2c',name:'На рассмотрении',parent:'A2'},{code:'A2r',name:'Результат',parent:'A2c'},
+  {code:'A1r',name:'Результат',parent:'A1c'}],
+  routes:[{from:'A1c',to:'A1r',count:4},{from:'A2c',to:'A2r',count:11},{from:'A2r',to:'A2c',count:7}],
+  groups:[{name:'Подтверждённые переходы',count:22},{name:'Новые в реестре',count:147},{name:'Выбыли из реестра',count:29},{name:'Неоднозначные',count:202}]});
+ const facts=AI.buildFacts(c,'changes');assert.deepEqual(facts.metrics.map(m=>m.value),[22,147,29,202,118]);
+ assert.deepEqual(facts.routes.map(r=>r.count),[11,7,4]);
+ assert.match(facts.routes[0].fromName,/взыскателя/);
+ assert.equal(facts.routes[1].from,'A2r');assert.equal(facts.routes[1].to,'A2c');
+ const focused=AI.buildFacts(c,'selected');assert.equal(focused.routes.length,1);assert.equal(focused.routes[0].count,4);assert.match(focused.title,/должника/);
+});
+test('readable answer resolves internal codes, separates opposite directions and corrects route counts',()=>{
+ const c=AI.makeContext({comparison:true,blocks:[{code:'U14',name:'Архив'},{code:'U15',name:'СИД не пропущен'},{code:'U16',name:'Парсинг'}],routes:[{from:'U14',to:'U15',count:7},{from:'U15',to:'U14',count:4}]});
+ const a=AI.readableAnswer('Переходы: U14 ↔ U15 (7). U14 → U15 (99). U16 → U15 (8).',c);
+ assert.doesNotMatch(a,/U14|U15|U16|↔|99/);
+ assert.match(a,/«Архив» → «СИД не пропущен»: 7 ID/);assert.match(a,/«СИД не пропущен» → «Архив»: 4 ID/);
+ assert.match(a,/Число уточнено по расчёту/);assert.match(a,/маршрут не подтверждён переданной сводкой/);
+});
+test('attention shows verified problem indicators instead of unrelated routes',()=>{
+ const f=AI.buildFacts(fixture(),'attention');assert.equal(f.routes.length,0);assert.equal(f.issues.length,1);assert.equal(f.metrics[0].value,1);assert.equal(f.issues[0].code,'A');
 });
