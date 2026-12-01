@@ -930,7 +930,7 @@ $('#detailSearch').addEventListener('input',()=>{clearTimeout(detailTimer);detai
 $('#perfMode').addEventListener('change',e=>{prefs.performance=e.target.value;W.savePrefs();structureMotionKey='';showFlow()});
 $('#pinInspector').addEventListener('click',()=>{prefs.pinInspector=!prefs.pinInspector;$('#pinInspector').setAttribute('aria-pressed',String(prefs.pinInspector));document.body.classList.toggle('inspector-pinned',prefs.pinInspector);W.savePrefs()});
 const grip=$('#inspectorGrip');function setPanelWidth(w){w=Math.max(320,Math.min(740,Math.min(innerWidth-20,w)));document.body.style.setProperty('--inspector-width',w+'px');prefs.inspectorWidth=w;W.savePrefs()}
-grip.addEventListener('pointerdown',e=>{e.preventDefault();grip.setPointerCapture(e.pointerId)});grip.addEventListener('pointermove',e=>{if(grip.hasPointerCapture(e.pointerId))setPanelWidth(innerWidth-e.clientX)});grip.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setPanelWidth((prefs.inspectorWidth||410)+(e.key==='ArrowLeft'?20:-20))}});
+grip.addEventListener('pointerdown',e=>{e.preventDefault();grip.setPointerCapture(e.pointerId)});grip.addEventListener('pointermove',e=>{if(grip.hasPointerCapture(e.pointerId))setPanelWidth($('#inspector').getBoundingClientRect().right-e.clientX)});grip.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setPanelWidth((prefs.inspectorWidth||410)+(e.key==='ArrowLeft'?20:-20))}});
 document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)){menu.remove();menu=null}});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu){menu.remove();menu=null}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search').focus()}});
 document.body.classList.toggle('inspector-pinned',!!prefs.pinInspector);$('#pinInspector').setAttribute('aria-pressed',String(!!prefs.pinInspector));if(prefs.inspectorWidth)document.body.style.setProperty('--inspector-width',prefs.inspectorWidth+'px');
@@ -1055,16 +1055,26 @@ function aiUpdateScope(){
 function aiStatus(text,state){const el=$('#aiStatus');el.textContent=text;el.dataset.state=state;$('#aiConnect').textContent=aiConnected?'Проверить':'Подключить'}
 function aiRun(timeout,type='chat'){const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeout);aiRunning={c,timer,type};aiUpdateScope();return aiRunning}
 function aiDone(run){clearTimeout(run.timer);if(aiRunning===run)aiRunning=null;aiUpdateScope()}
-function aiOpen(){const panel=$('#aiPanel');if(!panel.hidden){aiClose();return}panel.hidden=false;$('#aiBtn').setAttribute('aria-expanded','true');$('#inspector').classList.remove('open');aiUpdateScope();aiRenderHistory();(aiConnected?$('#aiQuestion'):$('#aiConnect')).focus()}
+// Pinned on wide screens; the setting is local and is independent of the chat/session.
+const aiWide=window.matchMedia('(min-width: 900px)');
+function aiDocked(){return !!prefs.pinAI&&aiWide.matches}
+function aiSyncPin(){
+ const pinned=aiDocked(),b=$('#aiPin');
+ document.body.classList.toggle('ai-pinned',pinned);b.setAttribute('aria-pressed',String(pinned));
+ b.textContent=pinned?'Открепить':'Закрепить';b.disabled=!aiWide.matches;
+ b.title=!aiWide.matches?'Закрепление доступно при ширине окна от 900 px':pinned?'Открепить ИИ и вернуть режим поверх схемы':'Закрепить ИИ рядом со схемой';
+}
+function aiTogglePin(){if(!aiWide.matches)return;prefs.pinAI=!prefs.pinAI;aiSyncPin();W.savePrefs()}
+function aiOpen(){const panel=$('#aiPanel');if(!panel.hidden){aiClose();return}panel.hidden=false;$('#aiBtn').setAttribute('aria-expanded','true');if(!aiDocked())$('#inspector').classList.remove('open');aiUpdateScope();aiRenderHistory();(aiConnected?$('#aiQuestion'):$('#aiConnect')).focus()}
 function aiClose(){if(aiRunning)aiRunning.c.abort();$('#aiPanel').hidden=true;$('#aiBtn').setAttribute('aria-expanded','false');$('#aiBtn').focus()}
 function aiShowBlock(code){
  if(!aiFresh()||!Object.hasOwn(byId,code)||viewEdit||linkMode||aiRunning)return;
- aiClose();if(!singleMode&&display!=='compare')setMode('compare');if(branch!=='all')chooseBranch('all');focusBlock(code);setSpotlight(true,code);
+ if(!aiDocked())aiClose();if(!singleMode&&display!=='compare')setMode('compare');if(branch!=='all')chooseBranch('all');focusBlock(code);setSpotlight(true,code);
 }
 function aiShowRoute(from,to){
  if(!aiFresh()||singleMode||viewEdit||linkMode||aiRunning)return;
  const route=analysis.flows.find(r=>r.from===from&&r.to===to);if(!route)return;
- aiClose();if(display!=='compare')setMode('compare');if(branch!=='all')chooseBranch('all');
+ if(!aiDocked())aiClose();if(display!=='compare')setMode('compare');if(branch!=='all')chooseBranch('all');
  flowLimit=0;$('#flowLimit').value='0';focusOnly=false;playing=!motionReduced();setSpotlight(true,to);syncFlows();
  const index=filteredFlows.indexOf(route);if(index>=0)selectFlow(index,true);
 }
@@ -1165,7 +1175,8 @@ async function aiDownload(){
 $('#aiNewChat').addEventListener('click',aiNewChat);$('#aiBtn').addEventListener('click',aiOpen);$('#aiClose').addEventListener('click',aiClose);$('#aiConnect').addEventListener('click',aiConnect);
 $('#aiForm').addEventListener('submit',e=>{e.preventDefault();aiAsk()});$('#aiQuestion').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('#aiSend').disabled&&e.target.value.trim())$('#aiForm').requestSubmit()}});$('#aiCancel').addEventListener('click',()=>aiRunning?.c.abort());$('#aiExport').addEventListener('click',aiDownload);
 for(const b of $$('[data-ai-prompt]'))b.addEventListener('click',()=>{$('#aiQuestion').value=b.dataset.aiPrompt;aiAsk(b.dataset.aiKind)});
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#aiPanel').hidden){aiClose()}});
+$('#aiPin').addEventListener('click',aiTogglePin);aiWide.addEventListener('change',aiSyncPin);aiSyncPin();
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#aiPanel').hidden&&!aiDocked()){aiClose()}});
 
 startEmpty();
 })();

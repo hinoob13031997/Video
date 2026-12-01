@@ -243,3 +243,30 @@ body[data-mode=compare] .node[data-card-color].connection-in:not(.flight):not(.s
 /* Keep audit actions visible without scrolling through the full column profile. */
 #registryAuditDialog .audit-actions{margin:0;padding:12px 20px;border-bottom:1px solid var(--outline);background:var(--surface)}
 #registryAuditDialog .modal-body{max-height:min(67dvh,calc(90dvh - 140px))}
+
+
+/* V4.13.2 — pinned analyst: independent workspace column, no overlay on the map. */
+.ai-head{gap:8px;flex-wrap:wrap}
+.ai-head-actions{display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
+.ai-head-actions .btn{font-size:12px;padding:7px 9px}
+#aiPin[aria-pressed=true]{color:var(--mag);border-color:var(--mag);background:color-mix(in srgb,var(--mag) 12%,var(--surface))}
+@media(min-width:900px){
+ .ai-pinned .workspace{--ai-dock-width:clamp(340px,31vw,455px);--dock-inspector-width:min(var(--inspector-width,410px),34vw,calc(100vw - var(--ai-dock-width) - 180px))}
+ .ai-pinned .workspace:has(.ai-panel:not([hidden])) .content{margin-right:var(--ai-dock-width)}
+ .ai-pinned .workspace .ai-panel{grid-row:2;grid-column:1;width:var(--ai-dock-width);box-shadow:none}
+ .ai-pinned .workspace:has(.ai-panel:not([hidden])) .inspector{grid-row:2;grid-column:1;right:var(--ai-dock-width);width:var(--dock-inspector-width)}
+ .ai-pinned .workspace .ai-heading{gap:7px}
+ .ai-pinned .workspace .ai-head{padding:12px;gap:7px}
+ .ai-pinned .workspace .ai-heading h2{font-size:15px}
+ .ai-pinned .workspace .ai-heading small{font-size:10px}
+ .ai-pinned .workspace .ai-spark{width:30px;height:30px;font-size:19px;border-radius:9px}
+ .ai-pinned .workspace .ai-head-actions .btn{font-size:11px;padding:6px 7px}
+ .ai-pinned.presentation .workspace .ai-panel,.ai-pinned.presentation .workspace:has(.ai-panel:not([hidden])) .inspector{grid-row:1}
+}
+@media(min-width:1200px){
+ .ai-pinned.inspector-pinned .workspace:has(.ai-panel:not([hidden])):has(.inspector.open) .content{margin-right:calc(var(--ai-dock-width) + var(--dock-inspector-width))}
+}
+@media(min-width:900px) and (max-width:1199px){
+ /* On these widths keep the inspector over the map, never over the chat. */
+ .ai-pinned.inspector-pinned .workspace:has(.ai-panel:not([hidden])):has(.inspector.open) .content{margin-right:var(--ai-dock-width)}
+}
