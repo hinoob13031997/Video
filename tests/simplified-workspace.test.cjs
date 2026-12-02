@@ -62,14 +62,14 @@ test('actual comparison handler reuses screen and applies identical effective co
  const fields=new Map(),$=q=>{if(!fields.has(q))fields.set(q,{files:[],value:'',checked:false,textContent:'',addEventListener(){}});return fields.get(q)};
  $('#rawPrevious').files=[prevFile];$('#rawUseDraft').checked=true;
  const rawRun={disabled:false,addEventListener(type,fn){this.run=fn}},rawDialog={close(){this.closed=true}};
- const ctx=vm.createContext({$,rawRun,rawDialog,rawInfo:{},rawActive:false,rawCancelled:false,rawCompareRequested:true,rawDraft:{config,name:'Rules A'},rawCurrentSnapshot:shown,rawCurrentChoice:()=> 'screen',persistActiveRules(){},refreshRaw(){},rawSheet:()=> 'Реестр',W:{cleanSnapshot:s=>({...s})},calculateRaw:async(...a)=>{calls.push(a);return{file:a[1].name,rulesConfig:a[2].config,rulesName:a[2].name}},acceptSnapshots:async(...a)=>accepted.push(a)});
+ const ctx=vm.createContext({$,rawRun,rawDialog,rawInfo:{},rawActive:false,rawCancelled:false,rawCompareRequested:true,rawDraft:{config,name:'Rules A'},rawCurrentSnapshot:shown,rawRegistrySources:new WeakMap([[shown,{file:{name:'today.xlsx'},sheet:'Реестр'}]]),aiAfterCompare(){},rawCurrentChoice:()=> 'screen',persistActiveRules(){},refreshRaw(){},rawSheet:()=> 'Реестр',W:{cleanSnapshot:s=>({...s})},calculateRaw:async(...a)=>{calls.push(a);return{file:a[1].name,rulesConfig:a[2].config,rulesName:a[2].name}},acceptSnapshots:async(...a)=>accepted.push(a)});
  const a=src.indexOf("rawRun.addEventListener('click',async()=>{"),b=src.indexOf("$('#welcomeData').addEventListener",a);
  vm.runInContext(src.slice(a,b),ctx);
- await rawRun.run();assert.equal(calls.length,1);assert.equal(calls[0][1],prevFile);assert.equal(calls[0][2].config,config);assert.equal(accepted.length,1);assert.equal(accepted[0][0].file,'today.xlsx');assert.equal(accepted[0][1].file,'prior.xlsx');assert.equal(rawDialog.closed,true);
+ await rawRun.run();assert.equal(calls.length,1);assert.equal(calls[0][1],prevFile);assert.equal(calls[0][2].config,config);assert.equal(accepted.length,1);assert.equal(accepted[0][0].file,'today.xlsx');assert.equal(accepted[0][1].file,'prior.xlsx');assert.equal(rawDialog.closed,true);assert.equal(accepted[0][3].current.file.name,'today.xlsx');assert.equal(accepted[0][3].previous.file,prevFile);
  // Both files are recalculated when a new current file is selected; previous uses the first result's config.
  const currentFile={name:'new.xlsx'},newConfig={B:{c:[]}};$('#rawCurrent').files=[currentFile];ctx.rawCurrentChoice=()=> 'file';calls.length=0;accepted.length=0;
  ctx.calculateRaw=async(...a)=>{calls.push(a);return {file:a[1].name,rulesConfig:newConfig,rulesName:'Rules B'}};
- await rawRun.run();assert.equal(calls.length,2);assert.equal(calls[0][1],currentFile);assert.equal(calls[1][2].config,newConfig);assert.equal(accepted[0][0].file,'new.xlsx');
+ await rawRun.run();assert.equal(calls.length,2);assert.equal(calls[0][1],currentFile);assert.equal(calls[1][2].config,newConfig);assert.equal(accepted[0][0].file,'new.xlsx');assert.equal(accepted[0][3].current.file,currentFile);
  // Failures never replace the displayed snapshots.
  ctx.calculateRaw=async()=>{throw Error('Missing column')};accepted.length=0;await rawRun.run();assert.equal(accepted.length,0);assert.match(ctx.rawInfo.textContent,/Missing column/);
 });
