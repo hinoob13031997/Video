@@ -1,23 +1,31 @@
 /* Presentation geometry only — never changes membership, rules, or transition counts. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.FlowDiagram=api})(typeof window==='undefined'?globalThis:window,function(){
  'use strict';
- const CARD_W=300,CARD_H=148,COL_STEP=338,ROW_STEP=172,MARGIN=72;
- // Equal ranks, consistent lanes; the primary registry entry is horizontal to leave
- // more height for the three operational branches. Stable across registry loads.
+ const CARD_W=300,CARD_H=148,COL_STEP=366,ROW_STEP=204,MARGIN=76;
+ // Logical hierarchy: entry spine, three separate branch zones, parallel
+ // claimant/debtor spines with centered forks, then terminal outcomes.
+ // Additional gaps between zones keep neighboring branches visually independent.
  const GRID={
-  root:[4,0],dead:[5.3,0],A:[2.5,1],B:[7,1],C:[9.5,1],
-  U4:[0,2],A2:[1,2],A1:[4,2],U10:[5,2],Bm:[6,2],Ba:[7,2],Bc:[8,2],U14:[9,2],U15:[10,2],
-  U3:[0,3],A2s:[1,3],A1s:[4,3],U6:[5,3],I:[7,3],U16:[10,3],
-  U7:[0,4],A2c:[1,4],A1c:[4,4],U2:[5,4],Is:[7,4],U12:[8,4],
-  U8:[0,5],A2r:[1,5],A1r:[4,5],Ic:[7,5],U11:[8,5],
-  U9:[0,6],A2n:[1,6],A2o:[2,6],A1n:[3,6],A1o:[4,6],Ir:[7,6],U13:[8,6],
-  U5:[0,7],A2na:[1,7],A2nb:[2,7],A1na:[3,7],A1nb:[4,7],U1:[5,7],Iw:[6,7],In:[7,7],Io:[8,7],
-  Ina:[7,8],Inb:[8,8]
+  root:[5.55,0],dead:[5.55,1],A:[2.5,2],B:[7,2],C:[10,2],
+  U4:[0,3],A2:[1.5,3],A1:[3.5,3],U10:[5,3],Bm:[6,3],Ba:[7,3],Bc:[8,3],U14:[9,3],U15:[10,3],U16:[11,3],
+  U3:[0,4],A2s:[1.5,4],A1s:[3.5,4],U6:[5,4],I:[7,4],
+  U7:[0,5],A2c:[1.5,5],A1c:[3.5,5],U2:[5,5],Is:[7,5],U12:[8,5],
+  U8:[0,6],A2r:[1.5,6],A1r:[3.5,6],Ic:[7,6],U11:[8,6],
+  U9:[0,7],A2n:[1,7],A2o:[2,7],A1n:[3,7],A1o:[4,7],Ir:[7,7],U13:[8,7],
+  U5:[0,8],A2na:[1,8],A2nb:[2,8],A1na:[3,8],A1nb:[4,8],U1:[5,8],Iw:[6,8],In:[7,8],Io:[8,8],
+  Ina:[7,9],Inb:[8,9]
  };
+ // The space between the two succession branches is deliberately larger than
+ // ordinary card spacing; the three primary branches have an even wider gutter.
+ function gridX(c){
+  let x=MARGIN+CARD_W/2+c*COL_STEP;
+  for(const [boundary,gap] of [[2.5,70],[5.5,104],[8.5,104]])if(c>boundary)x+=gap;
+  return x;
+ }
  const near=(p,q)=>Math.abs(p.x-q.x)<CARD_W+16&&Math.abs(p.y-q.y)<CARD_H+16;
  function fullPositions(nodes){
   const pos=Object.create(null),byId=new Map(nodes.map(n=>[n.id,n]));
-  for(const [id,[c,r]] of Object.entries(GRID))if(byId.has(id))pos[id]={x:MARGIN+CARD_W/2+c*COL_STEP,y:MARGIN+r*ROW_STEP};
+  for(const [id,[c,r]] of Object.entries(GRID))if(byId.has(id))pos[id]={x:gridX(c),y:MARGIN+r*ROW_STEP};
   let pending=nodes.filter(n=>!pos[n.id]);
   // New/imported blocks are placed near their parent in available cells; no
   // predefined card moves just because a user added a new block.
@@ -27,9 +35,9 @@
     const p=pos[n.p]||pos.dead||pos.root||{x:MARGIN+CARD_W/2,y:MARGIN};
     let best=null,bestCost=Infinity;
     for(let r=1;r<22;r++)for(let c=0;c<=Math.max(14,Math.ceil(nodes.length/4));c++){
-     const v={x:MARGIN+CARD_W/2+c*COL_STEP,y:MARGIN+r*ROW_STEP};
+     const v={x:gridX(c),y:MARGIN+r*ROW_STEP};
      if(Object.values(pos).some(q=>near(v,q)))continue;
-     const cost=Math.abs(v.x-p.x)+Math.abs(v.y-p.y)*1.15+(v.y<=p.y?400:0)+Math.max(0,c-10)*280+Math.max(0,r-8)*280;
+     const cost=Math.abs(v.x-p.x)+Math.abs(v.y-p.y)*1.15+(v.y<=p.y?400:0)+Math.max(0,c-11)*280+Math.max(0,r-9)*280;
      if(cost<bestCost){best=v;bestCost=cost}
     }
     pos[n.id]=best||{x:p.x,y:Math.max(...Object.values(pos).map(q=>q.y),MARGIN)+ROW_STEP};
@@ -43,7 +51,7 @@
  const opposite={t:'b',b:'t',r:'l',l:'r'};
  const direction=s=>s==='t'||s==='b'?2:1;
  const number=v=>Number(v.toFixed(2));
- function rounded(points,r=12){
+ function rounded(points,r=18){
   if(points.length<2)return '';
   const out=[];
   for(const p of points){
@@ -101,7 +109,13 @@
     const forward=String(from).localeCompare(String(to))<0;
     first=last=Math.abs(dy)>Math.abs(dx)*(CARD_H/CARD_W)?(forward?'r':'l'):(forward?'b':'t');
    }
-   const sources=ports.get(from),targets=ports.get(to),penalty=(side,ideal)=>(side===ideal?0:side===opposite[ideal]?140:70);
+   const sources=ports.get(from),targets=ports.get(to);
+   if(kind==='parent'&&!reversePair&&dy>=CARD_H+20&&dy<=ROW_STEP*1.3){
+    const p=sources.find(p=>p.side==='b'),q=targets.find(p=>p.side==='t'),mid=(p.escape.y+q.escape.y)/2;
+    const inner=[p.escape,pt(p.escape.x,mid),pt(q.escape.x,mid),q.escape];
+    if(inner.every((v,i)=>!i||!blocked(inner[i-1],v)))return [p.start,...inner,q.end];
+   }
+   const penalty=(side,ideal)=>(side===ideal?0:side===opposite[ideal]?140:70);
    const goals=new Map();
    for(const p of targets){const j=node(p.escape);if(valid[j])goals.set(j,{p,fee:penalty(p.side,last)})}
    const best=new Float64Array(count*3).fill(Infinity),prev=new Int32Array(count*3).fill(-1),orig=new Map(),heap=new Heap();
