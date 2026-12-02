@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
-test('read-only dashboard renders custom blocks from calculated imported rules without draft editor',()=>{
+test('dashboard renders custom blocks from calculated rules',()=>{
  const nodes=[{id:'root',t:'Все',k:'root'},{id:'dead',t:'Умершие',p:'root',k:'root'}],byId={},nodeMap=new Map(),nodeIds=[];
  const ctx=vm.createContext({baselineNodes:nodes.map(n=>({...n})),nodes,byId,nodeMap,nodeIds,selected:'root',document:{querySelector:()=>null}});
  vm.runInContext(src.slice(src.indexOf('function setSchema('),src.indexOf('function emptySingleAnalysis(')),ctx);

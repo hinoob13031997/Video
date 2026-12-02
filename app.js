@@ -1,6 +1,9 @@
 (()=>{'use strict';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], fmt=n=>Number(n||0).toLocaleString('ru-RU'), esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const W=window.FlowWorkspace,prefs=W.loadPrefs(),cessionSelected=new Set();let maskCache=new Map(),currentStats={},previousStats={},collapsed=false,distributionCache=new Map();
+let viewEdit=false,layoutDrag=null,placementIds=new Set(),placementDraft={},draftNodes=new Map(),lockedPositions={};
+const PLACEMENT_KEY='neon-structure-v4151-placements';
+try{const p=JSON.parse(localStorage.getItem(PLACEMENT_KEY)||'{}');if(p&&typeof p==='object'&&!Array.isArray(p))lockedPositions=p}catch{}
 const colors={root:'#93afd9',cyan:'#8ab7da',mag:'#b9a3dc',vio:'#9ea9db',lime:'#83cbb4',amber:'#d6b88d',red:'#d996a3'};
 const cardPalette={blue:['Синий','#79aaff'],cyan:['Бирюзовый','#5dcce1'],green:['Изумрудный','#65d8af'],yellow:['Золотистый','#f0c477'],orange:['Медный','#f0a37d'],red:['Красный','#f08999'],purple:['Аметистовый','#b69bf2'],pink:['Розовый','#e99acb'],gray:['Серебристый','#a8b6cb']};
 function cardColorKey(n,overrides={},config={}){
@@ -142,7 +145,7 @@ function syncCompareControls(){
  if($('#deathFilter').disabled)$('#deathFilter').value='all';paintCessions();
 }
 async function acceptSnapshots(cur,prev,source){
- spotlightOn=false;
+ cancelPlacement(false);spotlightOn=false;
  const saved={current,previous,singleMode,analysis,currentStats,previousStats,display,branch,selected,source:$('#sourceLabel').textContent,rawWarnings};try{
  if(!validSnap(cur)||prev&&!validSnap(prev))throw Error('Не получен корректный рассчитанный снимок.');
  attentionOpen=false;singleMode=!prev;playing=!motionReduced();focusOnly=false;activeRouteKey=null;collapsed=false;$('#collapseBtn').classList.remove('on');$('#collapseBtn').setAttribute('aria-pressed','false');
@@ -226,16 +229,68 @@ function addStructuralEdges(){
  svg.appendChild(frag);
 }
 const svgNS='http://www.w3.org/2000/svg';function pathEl(d,clazz,ec){const p=document.createElementNS(svgNS,'path');p.setAttribute('d',d);p.setAttribute('class',clazz);if(ec)p.style.setProperty('--ec',ec);return p}
+function collectDraftNodes(config,activeIds){
+ const result=new Map();if(!Array.isArray(config?.__nodes))return result;
+ for(const meta of config.__nodes){
+  const id=String(meta?.id||'');if(!/^[A-Za-zА-Яа-яЁё0-9_-]{1,40}$/.test(id)||['__proto__','constructor','prototype'].includes(id)||id.startsWith('__')||activeIds.has(id)||!Object.prototype.hasOwnProperty.call(config,id))continue;
+  const rule=config[id]||{},cleanList=v=>Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&x!==id))]:[];
+  const parents=[...new Set([...(meta.p&&meta.p!==id?[meta.p]:[]),...cleanList(rule.ps)])];
+  result.set(id,{id,t:String(rule.uname||rule.name||meta.t||id),parents,links:cleanList(rule.links),returns:cleanList(rule.rets),configured:!!(rule.c?.some(x=>x.r)||rule.sub?.length)});
+ }
+ return result;
+}
+function draftPosition(id,positions,parents,saved){
+ if(saved&&Number.isFinite(saved.x)&&Number.isFinite(saved.y)&&saved.x>=CARD_W/2+BOARD_MARGIN&&saved.y>=BOARD_MARGIN&&!overlapsCard(id,saved,positions))return {...saved};
+ const parent=parents.map(x=>positions[x]).find(Boolean)||positions.dead||positions.root||{x:CARD_W/2+BOARD_MARGIN,y:BOARD_MARGIN};
+ const step=CARD_W+32,yStep=CARD_H+38,startY=parent.y+yStep;
+ for(let row=0;row<30;row++)for(let i=0;i<17;i++){
+  const offset=i===0?0:Math.ceil(i/2)*(i%2?1:-1);
+  const p={x:parent.x+step*offset,y:startY+row*yStep};if(p.x>=CARD_W/2+BOARD_MARGIN&&!overlapsCard(id,p,positions))return p;
+ }
+ return{x:Math.max(CARD_W/2+BOARD_MARGIN,parent.x),y:Math.max(startY,...Object.values(positions).map(p=>p.y+yStep))};
+}
+function refreshDraftPositions(){
+ draftNodes=collectDraftNodes(rulesEditor.draftConfig(),new Set(nodeIds));
+ if(display!=='graph')return;
+ for(const d of draftNodes.values())viewPositions[d.id]=draftPosition(d.id,viewPositions,d.parents,viewEdit&&placementDraft[d.id]||lockedPositions[d.id]);
+}
+function drawDraftEdges(){
+ svg.querySelectorAll('.draft-edge').forEach(e=>e.remove());if(display!=='graph')return;
+ for(const d of draftNodes.values())for(const id of new Set([...d.parents,...d.links,...d.returns])){
+  const path=bezier(id,d.id,viewPositions);if(!path)continue;const e=pathEl(path,'draft-edge');e.setAttribute('marker-end','url(#arrowOut)');svg.appendChild(e);
+ }
+}
+function drawDraftCards(){
+ if(display!=='graph')return;
+ for(const d of draftNodes.values()){
+  const p=viewPositions[d.id];if(!p)continue;
+  const b=document.createElement('button');b.type='button';b.className='node draft-node';b.dataset.id=d.id;b.style.left=p.x+'px';b.style.top=p.y+'px';
+  if(canMoveCard(d.id))b.classList.add('placement-card');
+  b.innerHTML='<span class="draft-tag">ЧЕРНОВИК</span><div class="code">'+esc(d.id)+'</div><div class="node-name">'+esc(d.t)+'</div><div class="node-bottom"><span class="mini">'+(canMoveCard(d.id)?'Перетащите блок':d.configured?'Правила сохранены · без расчёта':'Настроить правила')+'</span><span class="count">—</span></div>';
+  b.title=d.t+' · Черновик, не входит в расчёт. Нажмите для редактирования правил; ПКМ — переместить.';
+  b.addEventListener('click',()=>{if(!viewEdit)rulesEditor.open(d.id)});
+  b.addEventListener('contextmenu',e=>{e.preventDefault();openDraftMenu(e,d.id)});
+  if(canMoveCard(d.id))b.addEventListener('pointerdown',e=>startCardMove(e,d.id));layer.appendChild(b)
+ }
+}
+function openDraftMenu(ev,id){if(viewEdit)return;menu?.remove();menu=document.createElement('div');menu.className='block-menu';
+ for(const [label,action] of [['Настроить правила и связи',()=>rulesEditor.open(id)],['Переместить черновик',()=>beginPlacement([id])]]){
+  const b=document.createElement('button');b.textContent=label;b.addEventListener('click',()=>{menu?.remove();menu=null;action()});menu.appendChild(b)
+ }
+ document.body.appendChild(menu);menu.style.left=Math.max(4,Math.min(ev.clientX,innerWidth-menu.offsetWidth-4))+'px';menu.style.top=Math.max(4,Math.min(ev.clientY,innerHeight-menu.offsetHeight-4))+'px';
+}
 function renderDiagram(reset=false){if(!analysis)return;structureMotionKey='';
- hoveredNode=null;viewPositions=normalizePositions(display==='graph'?originalPositions():verticalPositions());const laneOffset={x:(viewPositions.root?.x||690)-690,y:(viewPositions.root?.y||26)-26};const sz=calcSize(viewPositions);worldSize=sz;canvas.style.width=sz.w+'px';canvas.style.height=sz.h+'px';svg.setAttribute('width',sz.w);svg.setAttribute('height',sz.h);svg.setAttribute('viewBox',`0 0 ${sz.w} ${sz.h}`);svg.replaceChildren();layer.replaceChildren();badges.replaceChildren();
+ hoveredNode=null;viewPositions=normalizePositions(display==='graph'?originalPositions():verticalPositions());const laneOffset={x:(viewPositions.root?.x||690)-690,y:(viewPositions.root?.y||26)-26};
+ if(display==='graph')for(const [id,p] of Object.entries(lockedPositions))if(viewPositions[id]&&!baselineNodes.some(n=>n.id===id)&&Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&!overlapsCard(id,p,viewPositions))viewPositions[id]={...p};
+ refreshDraftPositions();const sz=calcSize(viewPositions);worldSize=sz;canvas.style.width=sz.w+'px';canvas.style.height=sz.h+'px';svg.setAttribute('width',sz.w);svg.setAttribute('height',sz.h);svg.setAttribute('viewBox',`0 0 ${sz.w} ${sz.h}`);svg.replaceChildren();layer.replaceChildren();badges.replaceChildren();
  rebuildAttention();const frag=document.createDocumentFragment();addStructuralEdges();
  for(const n of nodes){const p=viewPositions[n.id];if(!p)continue;const b=document.createElement('button');b.type='button';b.className='node';b.style.left=p.x+'px';b.style.top=p.y+'px';b.dataset.cardColor=cardColorKey({...n,t:current?.labels?.[n.id]||n.t},prefs.cardColors,current?.rulesConfig);b.dataset.id=n.id;
  const a=analysis.afterCount[n.id],before=analysis.beforeCount[n.id],delta=a-before;const title=current?.labels?.[n.id]||n.t;const noRule=n.id!=="root"&&!current?.own?.[n.id]&&!current?.demo;
  const stat=currentStats[n.id]||{},issue=attentionMap.get(n.id);const shown=mapView==='debt'?(stat.known?compactMoney(stat.sum)+(stat.known<stat.count?'*':''):'—'):noRule?'—':fmt(a);b.innerHTML=`<div class="code">${esc(n.id)}</div><div class="node-name">${esc(title)}</div><div class="node-bottom"><span class="mini">${mapView==='debt'?'Долг, ₽':display==='compare'?'Было '+fmt(before):'Договоров'}</span><span class="count">${shown}</span></div>${display==='compare'&&(analysis.blockAdded[n.id]||analysis.blockRemoved[n.id])?`<span class="delta change-pair" title="Пришли / ушли из блока — уникальные ID, без дублей; не обязательно переход между этапами"><span class="plus">${analysis.blockAdded[n.id]?'<i aria-hidden="true">↓</i>':''}+${fmt(analysis.blockAdded[n.id])}</span><span class="minus">${analysis.blockRemoved[n.id]?'<i aria-hidden="true">↑</i>':''}−${fmt(analysis.blockRemoved[n.id])}</span></span>`:''}`;
- if(issue&&mapView==='attention'){const mark=document.createElement('span');mark.className='node-attention';mark.textContent=issue[0].label;mark.title=issue.map(x=>x.label).join(' · ');b.appendChild(mark)}b.title=title+(currentStats[n.id]?.known?' · Долг '+fmt(Math.round(currentStats[n.id].sum))+' ₽':'')+(noRule?' · нет собственного условия расчёта':singleMode?' · строк '+fmt(a):' · было '+fmt(before)+' · стало '+fmt(a));b.addEventListener('click',()=>{chooseNode(n.id,true)});b.addEventListener('dblclick',ev=>{ev.preventDefault();focusBlock(n.id)});b.addEventListener('contextmenu',ev=>{ev.preventDefault();openBlockMenu(ev,n.id)});b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!draggingView&&!spotlightOn){hoveredNode=n.id;highlight()}});b.addEventListener('pointerleave',()=>{if(hoveredNode===n.id){hoveredNode=null;highlight()}});frag.appendChild(b)}layer.appendChild(frag);
+ if(issue&&mapView==='attention'){const mark=document.createElement('span');mark.className='node-attention';mark.textContent=issue[0].label;mark.title=issue.map(x=>x.label).join(' · ');b.appendChild(mark)}b.title=title+(currentStats[n.id]?.known?' · Долг '+fmt(Math.round(currentStats[n.id].sum))+' ₽':'')+(noRule?' · нет собственного условия расчёта':singleMode?' · строк '+fmt(a):' · было '+fmt(before)+' · стало '+fmt(a));b.addEventListener('click',()=>{if(!viewEdit)chooseNode(n.id,true)});b.addEventListener('dblclick',ev=>{ev.preventDefault();if(!viewEdit)focusBlock(n.id)});b.addEventListener('contextmenu',ev=>{ev.preventDefault();if(!viewEdit)openBlockMenu(ev,n.id)});b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!draggingView&&!spotlightOn){hoveredNode=n.id;highlight()}});b.addEventListener('pointerleave',()=>{if(hoveredNode===n.id){hoveredNode=null;highlight()}});frag.appendChild(b)}layer.appendChild(frag);drawDraftCards();drawDraftEdges();
  if(display==='vertical'||display==='compare'){for(const {x,title:text} of LANES){const e=document.createElement('div');e.className='lane-head';e.style.left=(x+laneOffset.x)+'px';e.style.top=(562+laneOffset.y)+'px';e.textContent=text;layer.appendChild(e)}}
  $('#boardTitle').textContent=display==='graph'?'Полная схема':display==='compare'?'Сравнение реестров':'Вертикальный обзор';
- $('#boardSub').textContent=nodes.length+' блоков'+' · '+(current?.empty?'ожидание загрузки':current?.demo?'условные данные':singleMode?'локальный расчёт · строки реестра':'строки блоков · переходы по ID');$('#comparisonLabel').textContent=singleMode?(current?.file||'—')+' · '+(current.rulesName||'без предыдущего снимка'):(previous?.file||'—')+' → '+(current?.file||'—');
+ $('#boardSub').textContent=nodes.length+' блоков'+(display==='graph'&&draftNodes.size?' · '+draftNodes.size+' черновиков':'')+' · '+(current?.empty?'ожидание загрузки':current?.demo?'условные данные':singleMode?'локальный расчёт · строки реестра':'строки блоков · переходы по ID');$('#comparisonLabel').textContent=singleMode?(current?.file||'—')+' · '+(current.rulesName||'без предыдущего снимка'):(previous?.file||'—')+' → '+(current?.file||'—');
  setScale(scale);showFlow();highlight();drawMinimap();if(reset){if(display==='graph')fitAll();else if(display==='compare'){fitZoom()}else{const target=window.innerWidth<850?1:Math.min(1,Math.max(.85,(board.clientWidth-24)/sz.w));setScale(target);const p=viewPositions[branch==='all'?'root':branch]||viewPositions.root;board.scrollLeft=Math.max(0,(p?.x||690)*scale-board.clientWidth*.5);board.scrollTop=branch==='all'?0:Math.max(0,(p?.y||0)*scale-32);}}}
 function setScale(v){
  scale=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,Number(v)||1));canvas.style.transform='scale('+scale+')';canvas.classList.toggle('zoom-compact',scale<.5);canvas.classList.toggle('zoom-detail',scale>=1.15);
@@ -329,7 +384,7 @@ function bindCanvasNavigation(){
   zoomAt(scale*Math.exp(-delta*.0016),e.clientX-r.left-board.clientLeft,e.clientY-r.top-board.clientTop);
  },{passive:false});
  board.addEventListener('pointerdown',e=>{
-  if(e.pointerType==='touch'||(e.button!==0&&e.button!==1))return;
+  if(layoutDrag||e.pointerType==='touch'||(e.button!==0&&e.button!==1))return;
   const r=board.getBoundingClientRect();
   if(e.clientX>=r.left+board.clientLeft+board.clientWidth||e.clientY>=r.top+board.clientTop+board.clientHeight)return;
   skipPanClick=false;draggingView={id:e.pointerId,x:e.clientX,y:e.clientY,left:board.scrollLeft,top:board.scrollTop,moved:false};
@@ -479,7 +534,7 @@ h+=`<div class="sect"><h3>Другие изменения блока</h3>`;for(c
  $('#inspectorBody').innerHTML=h;attachBlockTools(n);$('#inspectorBody').querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>{const item=comparisonGroups().find(x=>x[2]===b.dataset.category);if(item)openRows(item[0]+' · '+n.t,'Отдельные изменения состава, без предположения о маршруте.',groupRowsForNode(item[1],n.id))}));$('#inspectorBody').querySelector('[data-blockdetails]')?.addEventListener('click',()=>openBlockDetails(selected));$('#inspectorBody').querySelectorAll('[data-flowkey]').forEach(el=>el.addEventListener('click',()=>{const f=analysis.flows.find(x=>x.key===el.dataset.flowkey);if(!f)return;display='compare';setModeButtons();renderDiagram();let ix=filteredFlows.findIndex(x=>x.key===f.key);if(ix<0){branch='all';setBranchButtons();syncFlows();ix=filteredFlows.findIndex(x=>x.key===f.key)}selectFlow(ix);$('#inspector').classList.remove('open')}));}
 function setModeButtons(){$$('[data-mode]').forEach(b=>{b.classList.toggle('on',b.dataset.mode===display);b.setAttribute('aria-pressed',String(b.dataset.mode===display))});$$('[data-workspace]').forEach(b=>b.classList.toggle('active',b.dataset.workspace===(display==='compare'?'changes':'funnel')));document.body.dataset.mode=display;}
 function setBranchButtons(){$$('[data-branch]').forEach(b=>b.classList.toggle('active',b.dataset.branch===branch));}
-function setMode(m){attentionOpen=false;if(singleMode&&m==='compare'){setStatus('Для сравнения требуется предыдущий реестр');return}display=m;$('#welcome').hidden=!current?.empty||m==='graph';setModeButtons();renderDiagram(true);if(m==='compare'){activeRouteKey=null;focusOnly=false;showFlow();fitZoom()}saveViewSoon()}
+function setMode(m){if(viewEdit&&m!=='graph')cancelPlacement(false);attentionOpen=false;if(singleMode&&m==='compare'){setStatus('Для сравнения требуется предыдущий реестр');return}display=m;$('#welcome').hidden=!current?.empty||m==='graph';setModeButtons();renderDiagram(true);if(m==='compare'){activeRouteKey=null;focusOnly=false;showFlow();fitZoom()}saveViewSoon()}
 function setStatus(s){$('#status').textContent=s}
 function openRows(title,note,rows,getAll){$('#detailsTitle').textContent=title;$('#detailsNote').textContent=note;detailAll=rows;detailPage=0;$('#detailSearch').value='';$('#detailSort').value='original';refreshDetailRows();if(!$('#detailsDialog').open)$('#detailsDialog').showModal();}
 function openFlowDetails(f){openRows(`Переход ${f.from} → ${f.to} · ${fmt(f.count)} ID`,'Однозначная смена принадлежности по двум снимкам. Промежуточные этапы и время движения неизвестны. Сумма по этим ID: было '+(f.beforeKnown?fmt(Math.round(f.beforeDebt))+' ₽ ('+fmt(f.beforeKnown)+' ID)':'—')+'; стало '+(f.afterKnown?fmt(Math.round(f.afterDebt))+' ₽ ('+fmt(f.afterKnown)+' ID)':'—')+'.',f.ids.map(id=>({id,from:f.from,to:f.to,kind:'Однозначная смена блока'})),()=>f.ids.map(id=>({id,from:f.from,to:f.to,kind:'Однозначная смена блока'})));}
@@ -503,6 +558,20 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape')$('#inspector').classL
 window.addEventListener('resize',()=>{if(board.clientWidth&&board.clientHeight)setScale(scale)});if(typeof ResizeObserver!=='undefined'){const boardResize=new ResizeObserver(()=>{if(board.clientWidth&&board.clientHeight)setScale(scale)});boardResize.observe(board)}
 
 let rawActive=false,rawAbort=null,rawCancelled=false,rawDraft=null,rawCurrentSnapshot=null,rawCompareRequested=false;
+// Only the rule configuration is persisted; no registry, IDs or calculated snapshots.
+const LOCAL_RULES_KEY='neon-structure-v4151-active';
+function localRules(){
+ try{const r=JSON.parse(localStorage.getItem(LOCAL_RULES_KEY)||'null');return r?.config?.root&&r?.config?.dead?{config:r.config,name:r.name||'Локальные правила'}:null}catch{return null}
+}
+function persistActiveRules(config,name){
+ try{if(config&&name&&!/^Встроенные правила/.test(name))localStorage.setItem(LOCAL_RULES_KEY,JSON.stringify({config,name}));else localStorage.removeItem(LOCAL_RULES_KEY)}catch{}
+}
+function ruleContext(){
+ const saved=localRules(),config=realData()?current.rulesConfig:saved?.config||null,name=realData()?current.rulesName:saved?.name||'Встроенные правила · 01.12.2026';
+ // Drafts are tied to the exact custom configuration or the known built-in revision.
+ return {key:config&&!/^Встроенные правила/.test(name)?JSON.stringify(config):'baseline-2026-12-01',config,columns:current?.rulesColumns||[],name,legacy:false};
+}
+
 const rawDialog=$('#rawDialog'),rawRun=$('#rawRun'),rawInfo=$('#rawInfo');
 const rawChecks=new Map(),rawCheckWorkers=new Map();
 const rawIds=['rawRules','rawCurrent','rawPrevious'];
@@ -527,19 +596,20 @@ function refreshRaw(){
  $('#rawCancel').hidden=!rawActive;$('#rawClose').disabled=rawActive;
 }
 function resetRawRegistry(id){$('#'+id).value='';inspectRawFile(id)}
-function openRaw(compare=false){
+function openRaw(compare=false,edited=null){
  if(rawActive)return;
- rawCompareRequested=compare;rawCurrentSnapshot=compare&&realData()?current:null;
- rawDraft=realData()&&current.rulesConfig?{config:current.rulesConfig,name:current.rulesName||'Действующие правила'}:null;
+ rawCompareRequested=compare;rawCurrentSnapshot=!edited&&compare&&realData()?current:null;
+ rawDraft=edited||(realData()&&current.rulesConfig?{config:current.rulesConfig,name:current.rulesName||'Действующие правила'}:localRules());
  $('#rawUseDraft').checked=!!rawDraft;
  resetRawRegistry('rawCurrent');resetRawRegistry('rawPrevious');resetRawRegistry('rawRules');
  $('#rawCurrentDate').value=rawCurrentSnapshot?.observedAt?String(rawCurrentSnapshot.observedAt).slice(0,10):'';
  $('#rawPreviousDate').value='';
- $('#rawTitle').textContent=compare?'Сравнить периоды':'Загрузить реестр';
+ $('#rawTitle').textContent=edited?'Пересчитать по новым правилам':compare?'Сравнить периоды':'Загрузить реестр';
  $('#rawRulesDetails').open=!rawDraft;
  $('#rawPreviousDetails').open=compare;
  $('#rawOptions').open=false;
  rawInfo.textContent=compare?(rawCurrentSnapshot&&rawDraft?'Выберите предыдущий Excel. Оба периода должны быть рассчитаны по одним правилам.':'Выберите текущий и предыдущий реестры.'):'Выберите актуальный Excel. Таблица правил необязательна.';
+ if(edited)rawInfo.textContent=compare?'Изменены правила: заново выберите оба исходных реестра. Старые показатели не заменятся до успешного расчёта.':'Правки сохранены. Выберите исходный реестр для расчёта по новым правилам.';
  if(!rawDialog.open)rawDialog.showModal();refreshRaw();
 }
 function inspectRawFile(id){
@@ -591,7 +661,7 @@ function calculateRaw(rules,registry,draft=null,sheet=""){
   frame.src='engine.html?v=4.14.1-rules';document.body.appendChild(frame);
  });
 }
-$('#rawLoadBtn').addEventListener('click',()=>openRaw());$('#compareLoadBtn').addEventListener('click',()=>openRaw(true));
+$('#rawLoadBtn').addEventListener('click',()=>{cancelPlacement();openRaw()});$('#compareLoadBtn').addEventListener('click',()=>{cancelPlacement();openRaw(true)});
 $('#rawClearRules').addEventListener('click',()=>resetRawRegistry('rawRules'));
 $('#rawClearPrevious').addEventListener('click',()=>{resetRawRegistry('rawPrevious');$('#rawPreviousDate').value='';refreshRaw()});
 for(const id of rawIds)$('#'+id).addEventListener('change',()=>inspectRawFile(id));
@@ -620,13 +690,14 @@ rawRun.addEventListener('click',async()=>{
   }
   if(rawCancelled)throw Error('Расчёт отменён.');
   await acceptSnapshots(b,a,'Excel · '+(b.rulesName||'Встроенные правила'));
+  persistActiveRules(b.rulesConfig,b.rulesName);
   rawDialog.close();
  }catch(e){rawInfo.textContent='Ошибка: '+e.message+' · Предыдущие данные сохранены.'}
  finally{rawActive=false;refreshRaw()}
 });
 $('#welcomeData').addEventListener('click',()=>openRaw());
 
-// Read-only local block inspection and filters.
+// Local block inspection and filters.
 function realData(){return !!current&&!current.demo&&!current.empty}
 function updateDataSummary(){
  for(const id of ['filtersBtn','inspectToggle'])$('#'+id).disabled=!!current.empty;
@@ -652,11 +723,12 @@ function subsetRows(indexes,code,kind){return indexes.map(i=>({id:current.ids[i]
 function attachBlockTools(n){
  const root=$('#inspectorBody'),section=document.createElement('div');section.className='sect block-tools';const stats=currentStats[n.id]||{count:0,sum:0,known:0};
  const p=byId[n.p],ps=p?currentStats[p.id]:null,share=ps?.count&&!stats.noRule?stats.count/ps.count*100:null,prev=previousStats[n.id],debtDelta=!singleMode&&stats.known&&prev?.known?stats.sum-prev.sum:null;
- section.innerHTML='<h3>Состав блока</h3><div class="info">Сумма долга + ГП: <b>'+ (stats.known?fmt(Math.round(stats.sum))+' ₽':'—')+'</b><br>Договоров с суммой: '+fmt(stats.known)+' из '+fmt(stats.count)+(debtDelta!==null?'<br>Изменение суммы: '+(debtDelta>0?'+':'')+fmt(Math.round(debtDelta))+' ₽':'')+(share!==null?'<br>Отношение к числу строк родителя: '+share.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%':'')+'</div><button class="btn" data-members>Список договоров</button><button class="btn" data-export-block>Выгрузить Excel по блоку</button><button class="btn" data-distribution>Куда уходят должники</button>';
+ section.innerHTML='<h3>Состав блока</h3><div class="info">Сумма долга + ГП: <b>'+ (stats.known?fmt(Math.round(stats.sum))+' ₽':'—')+'</b><br>Договоров с суммой: '+fmt(stats.known)+' из '+fmt(stats.count)+(debtDelta!==null?'<br>Изменение суммы: '+(debtDelta>0?'+':'')+fmt(Math.round(debtDelta))+' ₽':'')+(share!==null?'<br>Отношение к числу строк родителя: '+share.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%':'')+'</div><button class="btn" data-members>Список договоров</button><button class="btn" data-export-block>Выгрузить Excel по блоку</button><button class="btn" data-distribution>Куда уходят должники</button><button class="btn" data-edit-rules>Настроить блок</button>';
  root.appendChild(section);
  section.querySelector('[data-members]').addEventListener('click',()=>openRows(n.t+' · договоры','Состав текущего блока. Поиск и экспорт работают по всей выборке.',blockRowsFor(n.id)));
  section.querySelector('[data-export-block]').addEventListener('click',()=>rowExport(blockRowsFor(n.id),'Блок_'+n.id+'.xlsx'));
  section.querySelector('[data-distribution]').addEventListener('click',()=>showDistribution(n));
+ section.querySelector('[data-edit-rules]').addEventListener('click',()=>rulesEditor.open(n.id));
 }
 function showDistribution(n){
  let section=$('#distributionBox');if(section)section.remove();
@@ -678,6 +750,28 @@ function drawMinimap(){
  const v=document.createElementNS(ns,'rect');v.id='minimapView';v.setAttribute('class','mini-view');el.appendChild(v);updateMinimapViewport();
 }
 function updateMinimapViewport(){const v=$('#minimapView');if(!v)return;v.setAttribute('x',String(board.scrollLeft/scale));v.setAttribute('y',String(board.scrollTop/scale));v.setAttribute('width',String(board.clientWidth/scale));v.setAttribute('height',String(board.clientHeight/scale))}
+function canMoveCard(id){return viewEdit&&display==='graph'&&placementIds.has(id)&&draftNodes.has(id)}
+function startCardMove(e,id){
+ if(!canMoveCard(id)||e.button!==0)return;e.stopPropagation();e.preventDefault();const p=viewPositions[id];if(!p)return;layoutDrag={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,px:p.x,py:p.y};try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}
+}
+window.addEventListener('pointermove',e=>{if(!layoutDrag||layoutDrag.pointer!==e.pointerId||!canMoveCard(layoutDrag.id))return;const m=layoutDrag,p={x:Math.max(CARD_W/2+BOARD_MARGIN,m.px+(e.clientX-m.x)/scale),y:Math.max(BOARD_MARGIN,m.py+(e.clientY-m.y)/scale)};viewPositions[m.id]=p;const next=calcSize(viewPositions);if(next.w>worldSize.w||next.h>worldSize.h){worldSize={w:Math.max(next.w,worldSize.w),h:Math.max(next.h,worldSize.h)};canvas.style.width=worldSize.w+'px';canvas.style.height=worldSize.h+'px';svg.setAttribute('width',worldSize.w);svg.setAttribute('height',worldSize.h);svg.setAttribute('viewBox','0 0 '+worldSize.w+' '+worldSize.h);setScale(scale)}const el=$$('.node').find(n=>n.dataset.id===m.id);if(el){el.style.left=p.x+'px';el.style.top=p.y+'px'}svg.querySelectorAll('.direction-defs,.base-edge').forEach(x=>x.remove());addStructuralEdges();drawDraftEdges();highlight()});
+function overlapsCard(id,p,positions){return Object.entries(positions).some(([other,q])=>other!==id&&Math.abs(q.x-p.x)<CARD_W+8&&Math.abs(q.y-p.y)<CARD_H+8)}
+function finishCardMove(e){if(!layoutDrag||layoutDrag.pointer!==e.pointerId)return;const m=layoutDrag,id=m.id;layoutDrag=null;if(!canMoveCard(id))return;const p=viewPositions[id];if(e.type==='pointercancel'||overlapsCard(id,p,viewPositions)){placementDraft[id]={x:m.px,y:m.py};setStatus('Перемещение отменено: оставьте свободное место между карточками.')}else placementDraft[id]={x:p.x,y:p.y};renderDiagram(false)}
+window.addEventListener('pointerup',finishCardMove);window.addEventListener('pointercancel',finishCardMove);
+function updatePlacementUI(){document.body.classList.toggle('layout-edit',viewEdit);$('#placementControls').hidden=!viewEdit;$('#placementCount').textContent=placementIds.size+' новых блоков · перетащите выделенные карточки; остальные закреплены'}
+function cancelPlacement(redraw=true){if(!viewEdit)return;viewEdit=false;placementIds.clear();placementDraft={};layoutDrag=null;updatePlacementUI();if(redraw){renderDiagram(false);setStatus('Размещение отменено. Все блоки закреплены.')}}
+function beginPlacement(ids){
+ const previews=collectDraftNodes(rulesEditor.draftConfig(),new Set(nodeIds));
+ const fresh=ids.filter(id=>previews.has(id));if(!fresh.length)return;
+ cancelPlacement(false);spotlightOn=false;
+ if(branch!=='all'){branch='all';$('#branchMobile').value='all';setBranchButtons();syncFlows()}
+ mapView='count';$('#mapView').value='count';document.body.dataset.mapview='count';setMode('graph');placementIds=new Set(fresh);placementDraft={};viewEdit=true;if(byId[fresh[0]])selected=fresh[0];updatePlacementUI();$('#inspector').classList.remove('open');renderDiagram(false);
+ const p=viewPositions[fresh[0]];if(p){setScale(Math.max(.65,Math.min(1,scale)));board.scrollLeft=Math.max(0,p.x*scale-board.clientWidth/2);board.scrollTop=Math.max(0,(p.y+CARD_H/2)*scale-board.clientHeight/2)}
+ setStatus('Разместите новый блок и нажмите «Закрепить новые блоки». Числа реестра не изменены.')
+}
+function confirmPlacement(){if(!viewEdit||layoutDrag)return;const next={...lockedPositions};for(const id of placementIds){const p=viewPositions[id];if(!p||overlapsCard(id,p,viewPositions)){setStatus('Новый блок перекрывает соседний. Переместите его в свободное место.');return}next[id]={x:p.x,y:p.y}}try{localStorage.setItem(PLACEMENT_KEY,JSON.stringify(next))}catch{setStatus('Не удалось сохранить расположение. Освободите место в хранилище браузера.');return}lockedPositions=next;cancelPlacement(false);renderDiagram(false);setStatus('Черновик закреплён. Нажмите на него, чтобы настроить правила и связи.')}
+
+$('#placementSave').addEventListener('click',confirmPlacement);$('#placementCancel').addEventListener('click',()=>cancelPlacement());
 let viewTimer=null;function saveViewSoon(){if(!prefs.restore||!current||current.empty)return;clearTimeout(viewTimer);viewTimer=setTimeout(()=>{prefs.view={scale,left:board.scrollLeft,top:board.scrollTop,branch,display,minAmt:$('#minAmt').value,death:$('#deathFilter').value,cessions:[...cessionSelected]};W.savePrefs()},180)}
 function applyPrefs(){
  document.body.dataset.theme=prefs.theme;document.body.classList.toggle('show-codes',prefs.codes);$('#minimapBox').hidden=!prefs.minimap;liveLinks=true;W.savePrefs()
@@ -689,6 +783,15 @@ $('#branchMobile').addEventListener('change',()=>{$('#collapseBtn').disabled=bra
 $('#fullBtn').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{document.body.classList.toggle('fullscreen-fallback')}});
 $('#minimap').addEventListener('click',e=>{pauseForManualNavigation();const svg=$('#minimap'),r=svg.getBoundingClientRect(),sz=worldSize,ratio=Math.min(r.width/sz.w,r.height/sz.h);if(!ratio)return;const x=(e.clientX-r.left-(r.width-sz.w*ratio)/2)/ratio,y=(e.clientY-r.top-(r.height-sz.h*ratio)/2)/ratio;board.scrollLeft=x*scale-board.clientWidth/2;board.scrollTop=y*scale-board.clientHeight/2});
 board.addEventListener('scroll',()=>{updateMinimapViewport();saveViewSoon()});
+const rulesEditor=window.FlowRules.create({
+ context:ruleContext,
+ onDraft:()=>{if(display==='graph'&&analysis)renderDiagram(false)},
+ isDraft:id=>!nodeMap.has(id),
+ place:id=>beginPlacement([id]),
+ apply:config=>{cancelPlacement(false);openRaw(realData()&&!singleMode,{config,name:'Локальные правила · '+new Date().toLocaleString('ru-RU')})}
+});
+$('#structureBtn').addEventListener('click',()=>{cancelPlacement();rulesEditor.open(selected)});
+
 function startEmpty(){
  setSchema();const map={},sets={},own={},labels={},sig={};for(const n of nodes){map[n.id]=n.id;sets[n.id]='';own[n.id]=1;labels[n.id]=n.t;sig[n.id]='empty'}
  const s={v:1,n:0,ids:[],map,sets,own,labels,sig,file:'Реестр не загружен',amt:[],dd:[],empty:true};
@@ -786,7 +889,7 @@ function enhanceInspector(){
 function enrichRow(r){let amount=r.amount;const i=current?.idx?.get(cleanID(r.id));if((amount==null||amount==='')&&i!==undefined&&!current.duplicate.has(cleanID(r.id))&&r.kind!=='ID выбыл из реестра')amount=current.amt?.[i]??'';if((amount==null||amount==='')&&r.kind==='ID выбыл из реестра'){const j=previous?.idx?.get(cleanID(r.id));if(j!==undefined&&!previous.duplicate.has(cleanID(r.id)))amount=previous.amt?.[j]??''}return {...r,amount}}
 function refreshDetailRows(){const q=$('#detailSearch').value.trim().toLowerCase(),sort=$('#detailSort').value;detailFiltered=q?detailAll.filter(r=>[r.id,r.from,r.to,r.kind].some(x=>String(x??'').toLowerCase().includes(q))):detailAll;if(sort!=='original'){detailFiltered=detailFiltered.slice();if(sort==='id')detailFiltered.sort((x,y)=>String(x.id).localeCompare(String(y.id),'ru',{numeric:true}));else detailFiltered.sort((x,y)=>Number(enrichRow(y).amount||0)-Number(enrichRow(x).amount||0))}detailPage=0;paintDetailPage()}
 function paintDetailPage(){const pages=Math.max(1,Math.ceil(detailFiltered.length/detailSize));detailPage=Math.min(pages-1,Math.max(0,detailPage));const body=$('#detailsRows');body.replaceChildren();const start=detailPage*detailSize;detailFiltered.slice(start,start+detailSize).forEach((raw,i)=>{const r=enrichRow(raw),tr=document.createElement('tr');for(const [col,v] of [start+i+1,r.id,r.from,r.to,r.amount==null||r.amount===''?'—':fmt(Number(r.amount)),r.kind].entries()){const td=document.createElement('td');td.textContent=v??'—';if(col===1&&r.id!=null){const b=document.createElement('button');b.className='id-link';b.textContent=r.id;b.addEventListener('click',()=>{$('#detailsDialog').close();openContract(r.id)});td.replaceChildren(b)}tr.appendChild(td)}body.appendChild(tr)});$('#detailPage').textContent=fmt(detailFiltered.length)+' строк · '+(detailPage+1)+' / '+pages;$('#detailPrev').disabled=detailPage===0;$('#detailNext').disabled=detailPage>=pages-1}
-function openBlockMenu(ev,id){menu?.remove();menu=document.createElement('div');menu.className='block-menu';const items=[['Открыть блок',()=>focusBlock(id)],[spotlightOn&&selected===id?'Снять фокус':'Фокус на блоке',()=>setSpotlight(!(spotlightOn&&selected===id),id)],['Договоры',()=>openRows(byId[id].t,'Состав блока по текущей выборке.',blockRowsFor(id))],['Выгрузить Excel',()=>rowExport(blockRowsFor(id),'Блок_'+id+'.xlsx')],['Распределение',()=>{chooseNode(id,true);showDistribution(byId[id])}]];for(const [label,fn] of items){const b=document.createElement('button');b.textContent=label;b.addEventListener('click',()=>{menu?.remove();menu=null;fn()});menu.appendChild(b)}document.body.appendChild(menu);menu.style.left=Math.max(4,Math.min(ev.clientX,innerWidth-menu.offsetWidth-4))+'px';menu.style.top=Math.max(4,Math.min(ev.clientY,innerHeight-menu.offsetHeight-4))+'px'}
+function openBlockMenu(ev,id){menu?.remove();menu=document.createElement('div');menu.className='block-menu';const items=[['Открыть блок',()=>focusBlock(id)],['Настроить блок и связи',()=>rulesEditor.open(id)],[spotlightOn&&selected===id?'Снять фокус':'Фокус на блоке',()=>setSpotlight(!(spotlightOn&&selected===id),id)],['Договоры',()=>openRows(byId[id].t,'Состав блока по текущей выборке.',blockRowsFor(id))],['Выгрузить Excel',()=>rowExport(blockRowsFor(id),'Блок_'+id+'.xlsx')],['Распределение',()=>{chooseNode(id,true);showDistribution(byId[id])}]];for(const [label,fn] of items){const b=document.createElement('button');b.textContent=label;b.addEventListener('click',()=>{menu?.remove();menu=null;fn()});menu.appendChild(b)}document.body.appendChild(menu);menu.style.left=Math.max(4,Math.min(ev.clientX,innerWidth-menu.offsetWidth-4))+'px';menu.style.top=Math.max(4,Math.min(ev.clientY,innerHeight-menu.offsetHeight-4))+'px'}
 $('#mapView').addEventListener('change',e=>{mapView=e.target.value;document.body.dataset.mapview=mapView;attentionOpen=mapView==='attention';if(attentionOpen){$('#inspector').classList.add('open');checkAttention()}flowMetric=mapView==='debt'?'debt':'count';renderDiagram(false)});
 $('#detailSearch').addEventListener('input',()=>{clearTimeout(detailTimer);detailTimer=setTimeout(refreshDetailRows,200)});$('#detailSort').addEventListener('change',refreshDetailRows);$('#detailPrev').addEventListener('click',()=>{detailPage--;paintDetailPage()});$('#detailNext').addEventListener('click',()=>{detailPage++;paintDetailPage()});$('#detailsXlsx').addEventListener('click',()=>exportTable('Договоры_выборка.xlsx',['ID','Из блока','В блок','Сумма долга','Категория'],detailFiltered.map(raw=>{const r=enrichRow(raw);return[r.id,r.from,r.to,r.amount??'',r.kind]})).catch(e=>setStatus(e.message)));
 $('#pinInspector').addEventListener('click',()=>{prefs.pinInspector=!prefs.pinInspector;$('#pinInspector').setAttribute('aria-pressed',String(prefs.pinInspector));document.body.classList.toggle('inspector-pinned',prefs.pinInspector);W.savePrefs()});
