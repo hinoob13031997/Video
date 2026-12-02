@@ -7,37 +7,42 @@ function fieldHarness(current){
   return elements.get(q);
  };
  const checked=new Set(),rawDialog=$('#rawDialog'),rawRun=$('#rawRun'),rawInfo=$('#rawInfo');
- const ctx=vm.createContext({$,current,rawDialog,rawRun,rawInfo,rawActive:false,rawBaseline:null,rawCompareRequested:false,rawDraft:null,closeData(){},realData:()=>!current.empty&&!current.demo,fmt:x=>String(x),checkReady:id=>checked.has(id)&&!!$('#'+id).files[0],inspectRawFile:id=>checked.delete(id)});
+ const ctx=vm.createContext({$,current,rawDialog,rawRun,rawInfo,rawActive:false,rawCurrentSnapshot:null,rawCompareRequested:false,rawDraft:null,realData:()=>!current.empty&&!current.demo,fmt:x=>String(x),checkReady:id=>checked.has(id)&&!!$('#'+id).files[0],inspectRawFile:id=>checked.delete(id)});
  vm.runInContext(section('function rawPriorChoice(){','function inspectRawFile('),ctx);
  return {ctx,$,checked,rawDialog,rawRun,select(id,name){$('#'+id).files=[{name}];checked.add(id);ctx.refreshRaw()}};
 }
-test('registry hub has precisely four daily actions; settings and advanced preserve technical tools',()=>{
- const hub=html.slice(html.indexOf('<dialog id="dataDialog"'),html.indexOf('</dialog>',html.indexOf('<dialog id="dataDialog"')));
- const primary=hub.slice(hub.indexOf('class="action-grid primary-actions"'),hub.indexOf('class="quality-summary"'));
- assert.deepEqual([...primary.matchAll(/<button[^>]*id="([^"]+)"/g)].map(m=>m[1]),['rawLoadBtn','compareLoadBtn','historyBtn','reportBtn']);
- assert.match(hub,/<details id="dataAdvanced"/);for(const id of ['loadBtn','diagnoseBtn','contractHistoryBtn','idCheckBtn','downloadSnapBtn'])assert.ok(hub.indexOf('id="'+id+'"')>hub.indexOf('id="dataAdvanced"'));
- const settings=html.slice(html.indexOf('<dialog id="settingsDialog"'),html.indexOf('</dialog>',html.indexOf('<dialog id="settingsDialog"')));
- for(const id of ['rulesBtn','newBlockBtn','backupBtn','restoreBackupBtn','demoBtn'])assert.ok(settings.includes('id="'+id+'"'));
+test('dashboard has direct load and compare, no settings or CRM-like dialogs; analytical actions remain',()=>{
+ assert.match(html,/<button[^>]*id="rawLoadBtn"[^>]*>/);
+ assert.match(html,/<button[^>]*id="compareLoadBtn"[^>]*>/);
+ for(const id of ['dataDialog','settingsDialog','historyDialog','newBlockDialog','rulesDialog','contractDialog','agingDialog','idsDialog','uploadDialog','blockColorDialog','diagnosticDialog','previewDialog','flowAdvanced','draftCountBtn'])assert.ok(!html.includes('id="'+id+'"'),id);
+ for(const id of ['rawDialog','routesDialog','detailsDialog','registryAuditDialog','comparisonOverview','aiBtn','filtersBtn'])assert.ok(html.includes('id="'+id+'"'),id);
+ assert.ok(!html.includes('rules-editor.js'));
 });
-test('first load uses synced built-in rules without a rules file; compare still requires previous',()=>{
+test('load requires only current registry and optional checked rules',()=>{
  const h=fieldHarness({empty:true});
- h.ctx.openRaw(true);assert.equal(h.rawRun.disabled,true);assert.equal(h.$('#rawRulesDetails').open,false);assert.match(h.$('#rawRuleStatus').textContent,/01.12.2026/);assert.equal(h.$('#rawPreviousDetails').open,true);assert.equal(h.$('#rawBaselineLabel').hidden,true);
- h.select('rawCurrent','today.xlsx');assert.equal(h.rawRun.disabled,true);
- h.select('rawPrevious','yesterday.xlsx');assert.equal(h.ctx.rawPriorChoice(),'file');assert.equal(h.rawRun.disabled,false);assert.equal(h.rawRun.textContent,'Рассчитать и сравнить');
+ h.ctx.openRaw();assert.equal(h.rawRun.disabled,true);assert.equal(h.$('#rawPreviousDetails').hidden,true);assert.match(h.$('#rawRuleStatus').textContent,/01.12.2026/);
+ h.select('rawCurrent','today.xlsx');assert.equal(h.rawRun.disabled,false);assert.equal(h.rawRun.textContent,'Рассчитать воронку');
  h.$('#rawRules').files=[{name:'bad.xlsx'}];h.ctx.refreshRaw();assert.equal(h.rawRun.disabled,true);
  h.select('rawRules','rules.xlsx');assert.equal(h.rawRun.disabled,false);assert.match(h.$('#rawRuleStatus').textContent,/файл проверен/);
- h.ctx.resetRawRegistry('rawRules');h.ctx.refreshRaw();assert.equal(h.rawRun.disabled,false);assert.match(h.$('#rawRuleStatus').textContent,/01.12.2026/);
+ h.ctx.resetRawRegistry('rawRules');h.ctx.refreshRaw();assert.equal(h.rawRun.disabled,false);
 });
-test('repeat load uses applied rules and the current snapshot; explicit file overrides baseline',()=>{
+test('compare without current requires two raw registries; no local snapshot history',()=>{
+ const h=fieldHarness({empty:true});h.ctx.openRaw(true);
+ assert.equal(h.$('#rawPreviousDetails').hidden,false);assert.equal(h.rawRun.disabled,true);
+ h.select('rawCurrent','today.xlsx');assert.equal(h.rawRun.disabled,true);
+ h.select('rawPrevious','yesterday.xlsx');assert.equal(h.rawRun.disabled,false);assert.equal(h.rawRun.textContent,'Сравнить периоды');
+});
+test('compare existing screen uses only prior Excel under matching rules',()=>{
  const h=fieldHarness({file:'first.xlsx',n:12,rulesName:'rules.xlsx',rulesConfig:{a:{c:[]}}});
- h.select('rawCurrent','stale.xlsx');h.select('rawPrevious','stale-old.xlsx');
- h.ctx.openRaw();assert.equal(h.$('#rawCurrent').files.length,0);assert.equal(h.$('#rawPrevious').files.length,0);
- assert.equal(h.$('#rawUseDraft').checked,true);assert.equal(h.$('#rawRulesDetails').open,false);assert.equal(h.ctx.rawPriorChoice(),'baseline');assert.equal(h.$('#rawUseBaseline').checked,true);
- h.select('rawCurrent','new.xlsx');assert.equal(h.rawRun.disabled,false);
- h.$('#rawUseDraft').checked=false;h.ctx.refreshRaw();assert.equal(h.rawRun.disabled,false);assert.match(h.$('#rawRuleStatus').textContent,/01.12.2026/);h.$('#rawUseDraft').checked=true;h.ctx.refreshRaw();
- h.select('rawPrevious','earlier.xlsx');assert.equal(h.ctx.rawPriorChoice(),'file');assert.equal(h.$('#rawUseBaseline').disabled,true);
- h.$('#rawPrevious').value='';h.ctx.refreshRaw();assert.equal(h.ctx.rawPriorChoice(),'baseline');
- h.$('#rawUseBaseline').checked=false;h.ctx.refreshRaw();assert.equal(h.ctx.rawPriorChoice(),'none');assert.equal(h.rawRun.disabled,false);assert.equal(h.rawRun.textContent,'Рассчитать воронку');
+ h.ctx.openRaw(true);assert.equal(h.ctx.rawCurrentChoice(),'screen');assert.equal(h.$('#rawUseDraft').checked,true);
+ h.select('rawPrevious','earlier.xlsx');assert.equal(h.rawRun.disabled,false);
+ h.$('#rawUseDraft').checked=false;h.ctx.refreshRaw();assert.equal(h.ctx.rawCurrentChoice(),'none');assert.equal(h.rawRun.disabled,true);assert.match(h.$('#rawCurrentStatus').textContent,/другим правилам/);
+ h.select('rawCurrent','new.xlsx');assert.equal(h.ctx.rawCurrentChoice(),'file');assert.equal(h.rawRun.disabled,false);
+});
+test('new load from current screen does not accidentally use previous data',()=>{
+ const h=fieldHarness({file:'first.xlsx',n:12,rulesName:'rules.xlsx',rulesConfig:{a:{c:[]}}});
+ h.ctx.openRaw();assert.equal(h.ctx.rawCurrentChoice(),'none');assert.equal(h.rawRun.disabled,true);
+ h.select('rawCurrent','today.xlsx');assert.equal(h.rawRun.disabled,false);assert.equal(h.ctx.rawPriorChoice(),'none');
 });
 test('automatic diagnostics share one running worker, ignore stale results, and surface completed status',async()=>{
  const rows=[{type:'Дубли ID',code:'root',count:2}],pending=[],summary=[];
@@ -48,11 +53,23 @@ test('automatic diagnostics share one running worker, ignore stale results, and 
  pending[0].resolve([{type:'old'}]);await first;assert.equal(ctx.attentionChecked,false);assert.equal(ctx.attentionDiagnostics.length,0);
  pending[1].resolve(rows);await second;assert.equal(ctx.attentionChecked,true);assert.equal(ctx.attentionDiagnostics,rows);assert.equal(ctx.attentionPromise,null);assert.ok(summary.includes('render'));
 });
-test('history remains opt-in: no persistence by default and demo never saved',async()=>{
- const saved=[],ctx=vm.createContext({prefs:{},saveHistorySnapshot:async s=>saved.push(s.file),setStatus(){}});
- vm.runInContext(section('async function autoSaveHistory(','function closeData()'),ctx);
- const first={file:'first',observedAt:'2026-01-01'},second={file:'second'};
- await ctx.autoSaveHistory(second,first);assert.deepEqual(saved,[]);
- ctx.prefs.autoHistory=true;await ctx.autoSaveHistory({demo:true},first);assert.deepEqual(saved,[]);
- await ctx.autoSaveHistory(second,first);assert.deepEqual(saved,['first','second']);
+test('removed local history, drafts and backup code cannot run from dashboard; old browser data is not deleted',()=>{
+ for(const marker of ['autoSaveHistory','saveHistorySnapshot','openHistory','openAging','rulesEditor','collectDraftNodes','restoreBackupBtn','newBlockCreate'])assert.ok(!src.includes(marker),marker);
+ assert.ok(!src.includes('localStorage.clear('));assert.ok(!src.includes('indexedDB.deleteDatabase('));
+});
+test('actual comparison handler reuses screen and applies identical effective config to previous Excel',async()=>{
+ const config={A:{c:[]}},shown={file:'today.xlsx',n:10,rulesConfig:config,rulesName:'Rules A'},prevFile={name:'prior.xlsx'},calls=[],accepted=[];
+ const fields=new Map(),$=q=>{if(!fields.has(q))fields.set(q,{files:[],value:'',checked:false,textContent:'',addEventListener(){}});return fields.get(q)};
+ $('#rawPrevious').files=[prevFile];$('#rawUseDraft').checked=true;
+ const rawRun={disabled:false,addEventListener(type,fn){this.run=fn}},rawDialog={close(){this.closed=true}};
+ const ctx=vm.createContext({$,rawRun,rawDialog,rawInfo:{},rawActive:false,rawCancelled:false,rawCompareRequested:true,rawDraft:{config,name:'Rules A'},rawCurrentSnapshot:shown,rawCurrentChoice:()=> 'screen',refreshRaw(){},rawSheet:()=> 'Реестр',W:{cleanSnapshot:s=>({...s})},calculateRaw:async(...a)=>{calls.push(a);return{file:a[1].name,rulesConfig:a[2].config,rulesName:a[2].name}},acceptSnapshots:async(...a)=>accepted.push(a)});
+ const a=src.indexOf("rawRun.addEventListener('click',async()=>{"),b=src.indexOf("$('#welcomeData').addEventListener",a);
+ vm.runInContext(src.slice(a,b),ctx);
+ await rawRun.run();assert.equal(calls.length,1);assert.equal(calls[0][1],prevFile);assert.equal(calls[0][2].config,config);assert.equal(accepted.length,1);assert.equal(accepted[0][0].file,'today.xlsx');assert.equal(accepted[0][1].file,'prior.xlsx');assert.equal(rawDialog.closed,true);
+ // Both files are recalculated when a new current file is selected; previous uses the first result's config.
+ const currentFile={name:'new.xlsx'},newConfig={B:{c:[]}};$('#rawCurrent').files=[currentFile];ctx.rawCurrentChoice=()=> 'file';calls.length=0;accepted.length=0;
+ ctx.calculateRaw=async(...a)=>{calls.push(a);return {file:a[1].name,rulesConfig:newConfig,rulesName:'Rules B'}};
+ await rawRun.run();assert.equal(calls.length,2);assert.equal(calls[0][1],currentFile);assert.equal(calls[1][2].config,newConfig);assert.equal(accepted[0][0].file,'new.xlsx');
+ // Failures never replace the displayed snapshots.
+ ctx.calculateRaw=async()=>{throw Error('Missing column')};accepted.length=0;await rawRun.run();assert.equal(accepted.length,0);assert.match(ctx.rawInfo.textContent,/Missing column/);
 });

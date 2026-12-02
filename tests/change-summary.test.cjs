@@ -28,11 +28,21 @@ test('summary download contains three sheets, all routes, no contract IDs, and u
  const {sheets,name}=result.exported;
  assert.equal(name,'Сводка_изменений.xlsx');
  assert.deepEqual(Array.from(sheets,s=>s.name),['Сводка','Переходы','Блоки']);
- assert.deepEqual(JSON.parse(JSON.stringify(sheets[1].rows[1])),['A','Подготовка','B','Суд',2,100,1,'',0]);
+ assert.deepEqual(JSON.parse(JSON.stringify(sheets[1].rows[1])),['A','Подготовка','B','Суд',2,100,1,'',0,'']);
  assert.equal(sheets[2].rows.length,3);assert.ok(sheets[0].rows.some(r=>r[0].startsWith('Без ID')&&r[1]===3));
  assert.ok(!JSON.stringify(sheets).includes('AMBIG'));assert.ok(result.buttons.every(b=>!b.disabled));assert.equal(result.status,undefined);
 });
 test('single registry cannot produce a comparison report',async()=>{
  const result=setup();result.context.singleMode=true;await vm.runInContext('downloadChangeSummary()',result.context);
  assert.equal(result.exported,undefined);
+});
+
+test('return routes are a subset of confirmed movements, only by explicit return link or reverse parent',()=>{
+ const {context}=setup();
+ context.byId.A={p:'root',returns:['B']};context.byId.B={p:'A'};context.byId.C={p:'root'};
+ assert.equal(context.isReturnRoute({from:'B',to:'A'}),true);
+ assert.equal(context.isReturnRoute({from:'A',to:'B'}),false);
+ assert.equal(context.isReturnRoute({from:'B',to:'C'}),false);
+ context.analysis.flows.push({from:'B',to:'A',count:3});
+ assert.equal(context.returnCount(),3);
 });
