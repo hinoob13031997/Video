@@ -370,3 +370,32 @@ body[data-theme=light] .base-edge.return-edge{stroke:#ac7c38}
 body[data-theme=light] .base-edge.edge-in{stroke:#277ac1}
 body[data-theme=light] .base-edge.edge-out{stroke:#a66b20}
 body[data-mode=compare] .base-edge.edge-in,body[data-mode=compare] .base-edge.edge-out{stroke:var(--muted)}
+
+/* V4.15.3 — spacious branches and quieter cards. Main hierarchy stays visible
+   without competing with the information inside each block. */
+:root{--card-color-start:14%;--card-color-end:4%;--card-border-mix:38%}
+body[data-theme=light]{--card-color-start:9%;--card-color-end:2%;--card-border-mix:38%}
+.branch-zones{pointer-events:none}
+.branch-zone{fill:color-mix(in srgb,var(--surface) 44%,var(--board));stroke:color-mix(in srgb,var(--outline) 68%,var(--board));stroke-width:1.55}
+.branch-zone[data-branch=A]{fill:color-mix(in srgb,var(--pc-blue) 3%,var(--board))}
+.branch-zone[data-branch=B]{fill:color-mix(in srgb,var(--pc-cyan) 3%,var(--board))}
+.branch-zone[data-branch=C]{fill:color-mix(in srgb,var(--pc-purple) 3%,var(--board))}
+.node[data-card-color]{background:linear-gradient(160deg,color-mix(in srgb,var(--c) var(--card-color-start),var(--card)),color-mix(in srgb,var(--c) var(--card-color-end),var(--card)));border-radius:13px;border-width:1.5px}
+.node[data-card-color][data-node-role=entry],.node[data-card-color][data-node-role=hub]{background:linear-gradient(156deg,color-mix(in srgb,var(--c) 25%,var(--card)),color-mix(in srgb,var(--c) 10%,var(--card)));border-color:color-mix(in srgb,var(--c) 65%,var(--card-border))}
+.node[data-card-color][data-node-role=entry] .node-name,.node[data-card-color][data-node-role=hub] .node-name{font-weight:730}
+.node .node-bottom{border-top-color:color-mix(in srgb,var(--c) 12%,transparent)}
+.node .node-name,.node[data-card-color] .node-name{line-height:1.17}
+.zoom-compact .node .node-name,.zoom-compact .node[data-card-color] .node-name{font-size:30px;line-height:1.13;max-height:92px}
+.zoom-compact .node[data-title-size=medium] .node-name,.zoom-compact .node[data-title-size=medium][data-card-color] .node-name{font-size:27px;line-height:1.13}
+.zoom-compact .node[data-title-size=long] .node-name,.zoom-compact .node[data-title-size=long][data-card-color] .node-name{font-size:24px;line-height:1.16}
+.base-edge{stroke:#99a6b8;stroke-width:2.6;opacity:.72}
+.base-edge.spine-edge{stroke:#b3c2d6;stroke-width:3.4;opacity:.92}
+.base-edge.extra-edge{stroke-width:2.3;opacity:.59}
+.base-edge.return-edge{stroke-width:2.5;stroke-dasharray:10 9;opacity:.75}
+.base-edge.edge-in,.base-edge.edge-out{stroke-width:4.5;opacity:1}
+.base-edge.edge-in{stroke:#a7d6ff}
+.base-edge.edge-out{stroke:#f5cb88}
+body[data-theme=light] .base-edge.spine-edge{stroke:#70869f}
+body[data-theme=light] .base-edge.edge-in{stroke:#277ac1}
+body[data-theme=light] .base-edge.edge-out{stroke:#a66b20}
+body[data-mode=compare] .base-edge,body[data-mode=compare] .base-edge.spine-edge,body[data-mode=compare] .base-edge.edge-in,body[data-mode=compare] .base-edge.edge-out{stroke:var(--muted);stroke-width:2;opacity:.22}

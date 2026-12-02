@@ -157,11 +157,11 @@ async function acceptSnapshots(cur,prev,source){
  }catch(err){current=saved.current;previous=saved.previous;singleMode=saved.singleMode;analysis=saved.analysis;currentStats=saved.currentStats;previousStats=saved.previousStats;display=saved.display;branch=saved.branch;selected=saved.selected;rawWarnings=saved.rawWarnings;$('#sourceLabel').textContent=saved.source;maskCache.clear();distributionCache.clear();setSchema(previous,current);$('#welcome').hidden=!current?.empty;syncCompareControls();setModeButtons();indexCategoryCounts();if(analysis){syncFlows();renderDiagram(true);updateDataSummary()}throw err}
 }
 
-const D=window.FlowDiagram,CARD_W=D.CARD_W,CARD_H=D.CARD_H,ROW_STEP=D.ROW_STEP+20,LANES=[{x:180,title:'Замена взыскателя',items:['A2','A2s','A2c','A2r','A2n','A2o','A2na','A2nb','U5','U3','U7','U8','U9','U4']},{x:520,title:'Замена должника',items:['A1','A1s','A1c','A1r','A1n','A1o','A1na','A1nb','U1','U2','U6','U10']},{x:860,title:'Без судебного акта',items:['Bm','Ba','Bc','I','Is','Ic','Ir','Iw','In','Io','Ina','Inb','U11','U12','U13']},{x:1200,title:'Нотариальная надпись',items:['U14','U15','U16']}];
+const D=window.FlowDiagram,CARD_W=D.CARD_W,CARD_H=D.CARD_H,ROW_STEP=D.ROW_STEP+20,LANES=[{x:180,title:'Замена взыскателя',items:['A2','A2s','A2c','A2r','A2n','A2o','A2na','A2nb','U5','U3','U7','U8','U9','U4']},{x:570,title:'Замена должника',items:['A1','A1s','A1c','A1r','A1n','A1o','A1na','A1nb','U1','U2','U6','U10']},{x:960,title:'Без судебного акта',items:['Bm','Ba','Bc','I','Is','Ic','Ir','Iw','In','Io','Ina','Inb','U11','U12','U13']},{x:1350,title:'Нотариальная надпись',items:['U14','U15','U16']}];
 function verticalPositions(){
- const pos={root:{x:690,y:26},dead:{x:690,y:204},A:{x:350,y:398},B:{x:860,y:398},C:{x:1200,y:398}};
- for(const lane of LANES)lane.items.filter(id=>byId[id]).forEach((id,j)=>pos[id]={x:lane.x,y:610+j*ROW_STEP});
- for(const n of nodes){if(pos[n.id])continue;const p=pos[n.p],x=p?.x||({A:520,B:860,C:1200}[branchOf(n.id)]||690);const y=Math.max(610,...Object.values(pos).filter(v=>v.x===x).map(v=>v.y+ROW_STEP));pos[n.id]={x,y}}
+ const pos={root:{x:765,y:26},dead:{x:765,y:234},A:{x:375,y:446},B:{x:960,y:446},C:{x:1350,y:446}};
+ for(const lane of LANES)lane.items.filter(id=>byId[id]).forEach((id,j)=>pos[id]={x:lane.x,y:670+j*ROW_STEP});
+ for(const n of nodes){if(pos[n.id])continue;const p=pos[n.p],x=p?.x||({A:570,B:960,C:1350}[branchOf(n.id)]||765);const y=Math.max(670,...Object.values(pos).filter(v=>v.x===x).map(v=>v.y+ROW_STEP));pos[n.id]={x,y}}
  return pos;
 }
 function originalPositions(){return D.fullPositions(nodes)}
@@ -199,18 +199,23 @@ function structuralLinks(){
 function addStructuralEdges(){
  diagramRouter=D.createRouter(viewPositions);addDirectionMarkers();
  if(display==='graph'){
-  const group=document.createElementNS(svgNS,'g');group.setAttribute('class','branch-dividers');
-  for(const [left,right] of [['U10','Bm'],['Bc','U14']]){
-   const a=viewPositions[left],b=viewPositions[right];if(!a||!b)continue;
-   const x=(a.x+b.x)/2,start=(viewPositions.A?.y||D.MARGIN)-9,end=worldSize.h-D.MARGIN/2;
-   const line=document.createElementNS(svgNS,'line');for(const [k,v] of Object.entries({x1:x,x2:x,y1:start,y2:end}))line.setAttribute(k,String(v));group.appendChild(line);
+  const group=document.createElementNS(svgNS,'g');group.setAttribute('class','branch-zones');
+  const zones=['A','B','C'].map(id=>{
+   const points=nodes.filter(n=>branchOf(n.id)===id).map(n=>viewPositions[n.id]).filter(Boolean);if(!points.length)return null;
+   return {id,x:Math.min(...points.map(p=>p.x))-CARD_W/2-28,y:Math.min(...points.map(p=>p.y))-25,right:Math.max(...points.map(p=>p.x))+CARD_W/2+28,bottom:Math.max(...points.map(p=>p.y))+CARD_H+28};
+  }).filter(Boolean);
+  for(const z of zones){
+   if(zones.some(q=>q!==z&&z.x<q.right&&z.right>q.x&&z.y<q.bottom&&z.bottom>q.y))continue;
+   const panel=document.createElementNS(svgNS,'rect');panel.setAttribute('class','branch-zone');panel.dataset.branch=z.id;
+   for(const [k,v] of Object.entries({x:z.x,y:z.y,width:z.right-z.x,height:z.bottom-z.y,rx:24}))panel.setAttribute(k,String(v));group.appendChild(panel);
   }
   svg.appendChild(group);
  }
  const frag=document.createDocumentFragment();
  for(const edge of structuralLinks()){
   const d=connectionPath(edge.from,edge.to,edge.kind);if(!d)continue;
-  const p=pathEl(d,'base-edge'+(edge.kind==='extra'?' extra-edge':edge.kind==='return'?' return-edge':''));
+  const spine=edge.kind==='parent'&&(['root','dead','A','B','C'].includes(edge.from)||['A1s','A1c','A1r','A2s','A2c','A2r','I','Is','Ic','Ir'].includes(edge.to));
+  const p=pathEl(d,'base-edge'+(edge.kind==='extra'?' extra-edge':edge.kind==='return'?' return-edge':'')+(spine?' spine-edge':''));
   p.dataset.a=edge.from;p.dataset.b=edge.to;p.dataset.kind=edge.kind;p.setAttribute('marker-end','url(#'+(edge.kind==='return'?'arrowReturn':'arrowBase')+')');frag.appendChild(p);
  }
  svg.appendChild(frag);
@@ -267,18 +272,18 @@ function openDraftMenu(ev,id){if(viewEdit)return;menu?.remove();menu=document.cr
  document.body.appendChild(menu);menu.style.left=Math.max(4,Math.min(ev.clientX,innerWidth-menu.offsetWidth-4))+'px';menu.style.top=Math.max(4,Math.min(ev.clientY,innerHeight-menu.offsetHeight-4))+'px';
 }
 function renderDiagram(reset=false){if(!analysis)return;structureMotionKey='';
- hoveredNode=null;viewPositions=normalizePositions(display==='graph'?originalPositions():verticalPositions());const laneOffset={x:(viewPositions.root?.x||690)-690,y:(viewPositions.root?.y||26)-26};
+ hoveredNode=null;viewPositions=normalizePositions(display==='graph'?originalPositions():verticalPositions());const laneOffset={x:(viewPositions.root?.x||765)-765,y:(viewPositions.root?.y||26)-26};
  if(display==='graph')for(const [id,p] of Object.entries(lockedPositions))if(viewPositions[id]&&!baselineNodes.some(n=>n.id===id)&&Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&!overlapsCard(id,p,viewPositions))viewPositions[id]={...p};
  refreshDraftPositions();const sz=calcSize(viewPositions);worldSize=sz;canvas.style.width=sz.w+'px';canvas.style.height=sz.h+'px';svg.setAttribute('width',sz.w);svg.setAttribute('height',sz.h);svg.setAttribute('viewBox',`0 0 ${sz.w} ${sz.h}`);svg.replaceChildren();layer.replaceChildren();badges.replaceChildren();
  rebuildAttention();const frag=document.createDocumentFragment();addStructuralEdges();
- for(const n of nodes){const p=viewPositions[n.id];if(!p)continue;const b=document.createElement('button');b.type='button';b.className='node';b.style.left=p.x+'px';b.style.top=p.y+'px';b.dataset.cardColor=cardColorKey({...n,t:current?.labels?.[n.id]||n.t},prefs.cardColors,current?.rulesConfig);b.dataset.id=n.id;
+ for(const n of nodes){const p=viewPositions[n.id];if(!p)continue;const b=document.createElement('button');b.type='button';b.className='node';b.style.left=p.x+'px';b.style.top=p.y+'px';b.dataset.cardColor=cardColorKey({...n,t:current?.labels?.[n.id]||n.t},prefs.cardColors,current?.rulesConfig);b.dataset.id=n.id;b.dataset.nodeRole=['root','dead'].includes(n.id)?'entry':['A','B','C'].includes(n.id)?'hub':'stage';
  const a=analysis.afterCount[n.id],before=analysis.beforeCount[n.id],delta=a-before;const title=current?.labels?.[n.id]||n.t;b.dataset.titleSize=title.length>40?'long':title.length>26?'medium':'short';const noRule=n.id!=="root"&&!current?.own?.[n.id]&&!current?.demo;
  const stat=currentStats[n.id]||{},issue=attentionMap.get(n.id);const shown=mapView==='debt'?(stat.known?compactMoney(stat.sum)+(stat.known<stat.count?'*':''):'—'):noRule?'—':fmt(a);b.innerHTML=`<div class="code">${esc(n.id)}</div><div class="node-name">${esc(title)}</div><div class="node-bottom"><span class="mini">${mapView==='debt'?'Долг, ₽':display==='compare'?'Было '+fmt(before):'Договоров'}</span><span class="count">${shown}</span></div>${display==='compare'&&(analysis.blockAdded[n.id]||analysis.blockRemoved[n.id])?`<span class="delta change-pair" title="Пришли / ушли из блока — уникальные ID, без дублей; не обязательно переход между этапами"><span class="plus">${analysis.blockAdded[n.id]?'<i aria-hidden="true">↓</i>':''}+${fmt(analysis.blockAdded[n.id])}</span><span class="minus">${analysis.blockRemoved[n.id]?'<i aria-hidden="true">↑</i>':''}−${fmt(analysis.blockRemoved[n.id])}</span></span>`:''}`;
  if(issue&&mapView==='attention'){const mark=document.createElement('span');mark.className='node-attention';mark.textContent=issue[0].label;mark.title=issue.map(x=>x.label).join(' · ');b.appendChild(mark)}b.title=title+(currentStats[n.id]?.known?' · Долг '+fmt(Math.round(currentStats[n.id].sum))+' ₽':'')+(noRule?' · нет собственного условия расчёта':singleMode?' · строк '+fmt(a):' · было '+fmt(before)+' · стало '+fmt(a));b.addEventListener('click',()=>{if(!viewEdit)chooseNode(n.id,true)});b.addEventListener('dblclick',ev=>{ev.preventDefault();if(!viewEdit)focusBlock(n.id)});b.addEventListener('contextmenu',ev=>{ev.preventDefault();if(!viewEdit)openBlockMenu(ev,n.id)});b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!draggingView&&!spotlightOn){hoveredNode=n.id;highlight()}});b.addEventListener('pointerleave',()=>{if(hoveredNode===n.id){hoveredNode=null;highlight()}});frag.appendChild(b)}layer.appendChild(frag);drawDraftCards();drawDraftEdges();
- if(display==='vertical'||display==='compare'){for(const {x,title:text} of LANES){const e=document.createElement('div');e.className='lane-head';e.style.left=(x+laneOffset.x)+'px';e.style.top=(566+laneOffset.y)+'px';e.textContent=text;layer.appendChild(e)}}
+ if(display==='vertical'||display==='compare'){for(const {x,title:text} of LANES){const e=document.createElement('div');e.className='lane-head';e.style.left=(x+laneOffset.x)+'px';e.style.top=(620+laneOffset.y)+'px';e.textContent=text;layer.appendChild(e)}}
  $('#boardTitle').textContent=display==='graph'?'Полная схема':display==='compare'?'Сравнение реестров':'Вертикальный обзор';
  $('#boardSub').textContent=nodes.length+' блоков'+(display==='graph'&&draftNodes.size?' · '+draftNodes.size+' черновиков':'')+' · '+(current?.empty?'ожидание загрузки':current?.demo?'условные данные':singleMode?'локальный расчёт · строки реестра':'строки блоков · переходы по ID');$('#comparisonLabel').textContent=singleMode?(current?.file||'—')+' · '+(current.rulesName||'без предыдущего снимка'):(previous?.file||'—')+' → '+(current?.file||'—');
- setScale(scale);showFlow();highlight();drawMinimap();if(reset){if(display==='graph')fitAll();else if(display==='compare'){fitZoom()}else{const target=window.innerWidth<850?1:Math.min(1,Math.max(.85,(board.clientWidth-24)/sz.w));setScale(target);const p=viewPositions[branch==='all'?'root':branch]||viewPositions.root;board.scrollLeft=Math.max(0,(p?.x||690)*scale-board.clientWidth*.5);board.scrollTop=branch==='all'?0:Math.max(0,(p?.y||0)*scale-32);}}}
+ setScale(scale);showFlow();highlight();drawMinimap();if(reset){if(display==='graph'){if(branch==='all')fitAll();else fitBranch(branch,false)}else if(display==='compare'){fitZoom()}else{const target=window.innerWidth<850?1:Math.min(1,Math.max(.85,(board.clientWidth-24)/sz.w));setScale(target);const p=viewPositions[branch==='all'?'root':branch]||viewPositions.root;board.scrollLeft=Math.max(0,(p?.x||765)*scale-board.clientWidth*.5);board.scrollTop=branch==='all'?0:Math.max(0,(p?.y||0)*scale-32);}}}
 function setScale(v){
  scale=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,Number(v)||1));canvas.style.transform='scale('+scale+')';canvas.classList.toggle('zoom-compact',scale<.5);canvas.classList.toggle('zoom-detail',scale>=1.15);
  // The scroll surface is sized in scaled world coordinates, not the transformed element's layout box.
@@ -294,6 +299,14 @@ function zoomAt(v,x=board.clientWidth/2,y=board.clientHeight/2){
 }
 function fitZoom(){const v=(board.clientWidth-20)/Math.max(1,worldSize.w);setScale(Math.min(1,v));board.scrollLeft=0;board.scrollTop=0;}
 function fitAll(){const w=Math.max(1,board.clientWidth-20),h=Math.max(1,board.clientHeight-20);setScale(Math.min(1,w/worldSize.w,h/worldSize.h));board.scrollLeft=0;board.scrollTop=0;updateMinimapViewport();saveViewSoon();}
+function fitBranch(value,smooth=true){
+ const ps=nodes.filter(n=>branchOf(n.id)===value).map(n=>viewPositions[n.id]).filter(Boolean);
+ if(!ps.length){fitAll();return}
+ const left=Math.min(...ps.map(p=>p.x))-CARD_W/2-44,right=Math.max(...ps.map(p=>p.x))+CARD_W/2+44,top=Math.min(...ps.map(p=>p.y))-40,bottom=Math.max(...ps.map(p=>p.y))+CARD_H+40;
+ const z=Math.min(1.12,(board.clientWidth-24)/Math.max(1,right-left),(board.clientHeight-24)/Math.max(1,bottom-top));
+ setScale(z);
+ board.scrollTo({left:Math.max(0,(left+right)*scale/2+canvasOffset.x-board.clientWidth/2),top:Math.max(0,(top+bottom)*scale/2+canvasOffset.y-board.clientHeight/2),behavior:smooth?'smooth':'auto'});updateMinimapViewport();saveViewSoon();
+}
 function pauseForManualNavigation(){/* The map has no automatic camera; manual navigation never pauses motion. */}
 function chooseNode(id,go){
  if(!byId[id])return;attentionOpen=false;selected=id;hoveredNode=null;
@@ -527,7 +540,7 @@ function downloadRows(rows,name){const head=['ID договора','Блок д�
 function exportAll(){downloadRows(allChangeRows(),'NEON_FLOW_изменения.csv')}
 async function recompute(reset=false){if(!previous||!current)return;const start=performance.now(),job=++computeJob;aiUpdateScope();maskCache.clear();distributionCache.clear();attentionAbort?.abort();attentionAbort=null;attentionDiagnostics=[];attentionPromise=null;attentionChecked=false;attentionChecking=false;attentionError='';if(current.n+(singleMode?0:previous.n)>=100000&&typeof Worker!=='undefined'){document.body.classList.add('computing');aiUpdateScope();setStatus('Сравнение и статистика · локальный фоновый поток…');try{const r=await runAnalysis('compare',{current:W.cleanSnapshot(current),previous:singleMode?null:W.cleanSnapshot(previous),ids:nodeIds.slice(),opts:filterOptions()});if(job!==computeJob)return;currentStats=r.currentStats;previousStats=r.previousStats;analysis=r.analysis}catch(e){if(job!==computeJob)return;setStatus('Ошибка фонового расчёта: '+e.message);throw e}finally{if(job===computeJob){document.body.classList.remove('computing');aiUpdateScope()}}}else{currentStats=W.allStats(current,masksFor(current),nodeIds);previousStats=previous===current?currentStats:W.allStats(previous,masksFor(previous),nodeIds);analysis=singleMode?emptySingleAnalysis(current):analyze(previous,current);}indexCategoryCounts();if(reset)flowIndex=0;syncFlows();renderDiagram(reset);if(reset&&display==='compare')fitZoom();renderInspector();updateDataSummary();if(!current.empty)void checkAttention();if(current.empty){setStatus('Загрузите реестр для начала работы.');return}if(singleMode){setStatus('Текущий реестр рассчитан локально · '+fmt(current.n)+' строк · '+(rawWarnings?'Предупреждения: '+rawWarnings:'для сравнения загрузите предыдущий реестр'));return;}setStatus(`${current.demo?'Демо':'Реальные наборы'} · ${fmt(analysis.cleanMoves)} однозначных изменений · ${fmt(analysis.ambiguous)} неоднозначных · ${fmt(analysis.ruleAffected)} затронуты правилами · дублей ID исключено ${fmt(analysis.skipped)} · обработано за ${((performance.now()-start)/1000).toFixed(1)} с`)}
 $$('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
-function chooseBranch(value){branch=value;saveViewSoon();$('#branchMobile').value=value;setBranchButtons();flowIndex=0;syncFlows();highlight();if(display==='compare'){activeRouteKey=null;showFlow();fitZoom();return}const p=viewPositions[value==='all'?'root':value];if(p)board.scrollTo({left:Math.max(0,p.x*scale-board.clientWidth/2),top:Math.max(0,(p.y-22)*scale),behavior:'smooth'});}
+function chooseBranch(value){branch=value;saveViewSoon();$('#branchMobile').value=value;setBranchButtons();flowIndex=0;syncFlows();highlight();if(display==='compare'){activeRouteKey=null;showFlow();fitZoom();return}if(display==='graph'){if(value==='all')fitAll();else fitBranch(value);return}const p=viewPositions[value==='all'?'root':value];if(p)board.scrollTo({left:Math.max(0,p.x*scale-board.clientWidth/2),top:Math.max(0,(p.y-22)*scale),behavior:'smooth'});}
 $$('[data-branch]').forEach(b=>b.addEventListener('click',()=>chooseBranch(b.dataset.branch)));$('#branchMobile').addEventListener('change',e=>chooseBranch(e.target.value));
 $$('[data-action=compare]').forEach(b=>b.addEventListener('click',()=>setMode('compare')));
 $('#zoomIn').addEventListener('click',()=>{pauseForManualNavigation();zoomAt(scale*1.15)});$('#zoomOut').addEventListener('click',()=>{pauseForManualNavigation();zoomAt(scale/1.15)});$('#zoomFit').addEventListener('click',()=>{pauseForManualNavigation();fitZoom()});$('#zoomAll').addEventListener('click',()=>{pauseForManualNavigation();fitAll()});$('#zoomReset').addEventListener('click',()=>{pauseForManualNavigation();zoomAt(1)});bindCanvasNavigation();$('#search').addEventListener('input',highlight);$('#search').addEventListener('keydown',e=>{if(e.key==='Enter'){const q=e.target.value.trim().toLowerCase();if(!q)return;if(current?.idx?.has(cleanID(e.target.value))||(!singleMode&&previous?.idx?.has(cleanID(e.target.value)))){openContract(cleanID(e.target.value));return}const n=nodes.find(n=>(n.id+' '+n.t).toLowerCase().includes(q));if(n){pauseForManualNavigation();const p=viewPositions[n.id];if(p)board.scrollTo({left:Math.max(0,p.x*scale-board.clientWidth/2),top:Math.max(0,p.y*scale-board.clientHeight/2),behavior:'smooth'});chooseNode(n.id,true)}else setStatus('Блок или точный ID не найден.')}});

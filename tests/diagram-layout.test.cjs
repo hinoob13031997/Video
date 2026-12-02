@@ -9,12 +9,15 @@ function collision(a,b,p){
  const l=p.x-D.CARD_W/2,r=p.x+D.CARD_W/2,t=p.y,bot=p.y+D.CARD_H;
  return a.x===b.x?a.x>l&&a.x<r&&Math.max(a.y,b.y)>t&&Math.min(a.y,b.y)<bot:a.y===b.y?a.y>t&&a.y<bot&&Math.max(a.x,b.x)>l&&Math.min(a.x,b.x)<r:true;
 }
-test('all 49 baseline blocks use a compact fixed grid with no collisions, independent of data ordering',()=>{
+test('all 49 baseline blocks use a spacious fixed hierarchy and independent branch gutters',()=>{
  assert.equal(Object.keys(pos).length,49);assert.deepEqual(D.fullPositions([...nodes].reverse()),pos);
  for(const [id,p] of Object.entries(pos))for(const [other,q] of Object.entries(pos))if(id!==other)assert.ok(!overlaps(p,q),id+' overlaps '+other);
  const w=Math.max(...Object.values(pos).map(p=>p.x))+D.CARD_W/2+D.MARGIN,h=Math.max(...Object.values(pos).map(p=>p.y))+D.CARD_H+D.MARGIN;
- assert.ok(w<4000&&h<1700);assert.ok(Math.min(1366/w,627/h)>.35);
- assert.equal(pos.root.y,pos.dead.y);assert.equal(pos.A.y,pos.B.y);assert.equal(pos.B.y,pos.C.y);
+ assert.ok(w<4900&&h<2200);
+ assert.equal(pos.root.x,pos.dead.x);assert.ok(pos.dead.y-pos.root.y-D.CARD_H>=50);assert.equal(pos.A.y,pos.B.y);assert.equal(pos.B.y,pos.C.y);
+ assert.ok(pos.Bm.x-pos.U10.x-D.CARD_W>=150);assert.ok(pos.U14.x-pos.Bc.x-D.CARD_W>=150);
+ assert.equal(pos.A2.x,pos.A2s.x);assert.equal(pos.A2s.x,pos.A2c.x);assert.equal(pos.A1.x,pos.A1s.x);
+ assert.ok(Math.abs((pos.A2n.x+pos.A2o.x)/2-pos.A2r.x)<1);
 });
 test('new imported blocks get free cells without relocating existing cards',()=>{
  const next=D.fullPositions([...nodes,{id:'N_custom1',p:'A1'},{id:'N_custom2',p:'N_custom1'}]);
@@ -30,6 +33,14 @@ test('every real baseline structural link avoids all other cards and has a visib
   for(let i=1;i<line.length;i++)for(const [id,p] of Object.entries(pos))if(id!==e.from&&id!==e.to)assert.ok(!collision(line[i-1],line[i],p),e.from+' -> '+e.to+' crosses '+id);
  }
 });
+test('top tree links use common downward ports with no side-entry tangle',()=>{
+ const r=D.createRouter(pos);
+ for(const id of ['A','B','C']){
+  const line=r.polyline('dead',id,{kind:'parent'});
+  assert.equal(line[0].x,pos.dead.x);assert.ok(line[0].y>=pos.dead.y+D.CARD_H);
+  assert.equal(line.at(-1).x,pos[id].x);assert.ok(line.at(-1).y<pos[id].y);
+ }
+});
 test('opposite transition directions use different channel geometry, without changing edges',()=>{
  const r=D.createRouter(pos),a=r.polyline('A1s','A1r',{kind:'transition',reversePair:true}),b=r.polyline('A1r','A1s',{kind:'transition',reversePair:true});
  assert.notDeepEqual(a,b.slice().reverse());
@@ -41,4 +52,12 @@ test('presentation CSS independently sizes title and count and matches layout di
  assert.ok(last.includes('.node{width:'+D.CARD_W+'px;height:'+D.CARD_H+'px'));
  assert.match(last,/\.zoom-compact \.node \.node-name,\.zoom-compact \.node\[data-card-color\] \.node-name\{font-size:28px/);
  assert.match(last,/\.zoom-compact \.node \.count,\.zoom-compact \.node\[data-card-color\] \.count\{font-size:27px/);
+});
+
+test('full scheme branch selector fits the chosen branch without changing the map',()=>{
+ const viewPositions=pos,board={clientWidth:1400,clientHeight:720,scrollTo(p){this.scroll=p}},ctx=vm.createContext({nodes,viewPositions,board,CARD_W:D.CARD_W,CARD_H:D.CARD_H,scale:1,canvasOffset:{x:0,y:0},branchOf:id=>id==='C'||id.startsWith('U1')&&['U14','U15','U16'].includes(id)?'C':id==='A'||id.startsWith('A')?'A':'B',setScale(z){ctx.scale=z},fitAll(){},updateMinimapViewport(){},saveViewSoon(){}});
+ vm.runInContext(source.slice(source.indexOf('function fitBranch('),source.indexOf('function pauseForManualNavigation(')),ctx);
+ ctx.fitBranch('A',false);const a=ctx.scale;
+ ctx.fitBranch('C',false);assert.ok(ctx.scale>a);assert.ok(ctx.scale<=1.12);assert.ok(board.scroll.left>0);
+ assert.equal(board.scroll.behavior,'auto');assert.deepEqual(viewPositions,pos);
 });
