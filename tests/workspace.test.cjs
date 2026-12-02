@@ -5,7 +5,7 @@ const context={window:{},localStorage:{getItem:()=>null,setItem(){}},console};
 vm.runInNewContext(read('workspace.js'),context);
 const W=context.window.FlowWorkspace;
 test('scripts compile; HTML IDs are unique',()=>{
- for(const file of ['app.js','workspace.js'])new vm.Script(read(file));
+ for(const file of ['app.js','workspace.js','diagram-layout.js','rules-editor.js'])new vm.Script(read(file));
  for(const m of read('engine.html').matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))if(m[1].trim())new vm.Script(m[1]);
  const ids=[...read('index.html').matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
  for(const m of read('app.js').matchAll(/\$\('#([a-zA-Z][\w-]*)'\)/g))assert.ok(ids.includes(m[1])||['distributionBox','minimapView'].includes(m[1]),'Missing '+m[1]);
