@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const read=n=>fs.readFileSync(path.join(__dirname,'..',n),'utf8');
 const code=read('app.js');
 const pure=code.slice(code.indexOf('function collectDraftNodes('),code.indexOf('function refreshDraftPositions('))+code.slice(code.indexOf('function overlapsCard('),code.indexOf('function finishCardMove('));
-const context=vm.createContext({CARD_W:272,CARD_H:158,BOARD_MARGIN:96});
+const context=vm.createContext({CARD_W:300,CARD_H:148,BOARD_MARGIN:72});
 vm.runInContext(pure,context);
 const plain=x=>JSON.parse(JSON.stringify(x));
 test('draft preview contains only new IDs and keeps all parent links',()=>{
@@ -18,10 +18,10 @@ test('draft preview contains only new IDs and keeps all parent links',()=>{
  active.add('N_abc');assert.equal(context.collectDraftNodes(config,active).size,0);
 });
 test('auto-placed draft avoids collisions, and confirmed position is retained',()=>{
- const pos={A:{x:600,y:96},B:{x:600,y:292},C:{x:904,y:292}};
+ const pos={A:{x:600,y:96},B:{x:600,y:292},C:{x:940,y:292}};
  const first=context.draftPosition('N_1',pos,['A'],null);
  assert.equal(context.overlapsCard('N_1',first,pos),false);
- assert.deepEqual(plain(pos),{A:{x:600,y:96},B:{x:600,y:292},C:{x:904,y:292}});
+ assert.deepEqual(plain(pos),{A:{x:600,y:96},B:{x:600,y:292},C:{x:940,y:292}});
  assert.deepEqual(plain(context.draftPosition('N_1',pos,['A'],{x:1300,y:500})),{x:1300,y:500});
  assert.equal(context.overlapsCard('N_1',context.draftPosition('N_1',pos,['A'],pos.B),pos),false)
 });
