@@ -40,9 +40,9 @@ function harness({loaded=true,withPrevious=false}={}){
    'function aiRun(){aiRunning={c:new AbortController()};return aiRunning} function aiDone(r){if(aiRunning===r)aiRunning=null}',env);
  return {env,$,requests,exports};
 }
-test('loaded registry: both real click handlers open the report with metrics and column list; local export works',async()=>{
+test('loaded registry: the single quality indicator opens the audit with metrics and export',async()=>{
  const {$,exports}=harness();
- $('#aiAuditBtn').click();
+ $('#qualityBtn').click();
  assert.equal($('#registryAuditDialog').open,true);
  assert.match($('#registryAuditBody').textContent,/Повторяющихся ID 1/);
  assert.match($('#registryAuditBody').textContent,/Некорректных дат \(ячейки\) 1/);
@@ -50,20 +50,20 @@ test('loaded registry: both real click handlers open the report with metrics and
  assert.equal($('#auditAsk').disabled,false);
  assert.equal($('#auditExport').disabled,false);
  // Re-opening is harmless and rebuilds current data.
- $('#registryAuditBtn').click();assert.equal($('#registryAuditDialog').open,true);
+ $('#qualityBtn').click();assert.equal($('#registryAuditDialog').open,true);
  await $('#auditExport').click();
  assert.equal(exports.length,1);assert.match(exports[0].name,/проверка_реестра/);
 });
 test('report without a registry opens a clear message instead of silently failing',()=>{
  const {$}=harness({loaded:false});
- $('#dataDialog').showModal();$('#registryAuditBtn').click();
- assert.equal($('#dataDialog').open,false);assert.equal($('#registryAuditDialog').open,true);
+ $('#qualityBtn').click();
+ assert.equal($('#registryAuditDialog').open,true);
  assert.match($('#registryAuditBody').textContent,/нет профиля исходного Excel/);
  assert.equal($('#auditAsk').disabled,true);
 });
 test('click Explain with AI: report closes, initial aggregate renders, model returns, request releases',async()=>{
  const {env,$,requests}=harness();
- $('#aiAuditBtn').click();$('#auditAsk').click();
+ $('#qualityBtn').click();$('#auditAsk').click();
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal($('#registryAuditDialog').open,false);
  assert.equal(requests.length,1);assert.match(requests[0],/Проанализируй качество/);

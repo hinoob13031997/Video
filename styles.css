@@ -305,3 +305,19 @@ body[data-mode=compare] .node[data-card-color].connection-in:not(.flight):not(.s
 .quality-pill[data-state="ok"]{color:var(--green);border-color:var(--green)}
 .history-actions{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
 @media(max-width:540px){.primary-actions .action-card{min-height:94px;padding:10px 12px}.primary-actions .action-card b{font-size:13px}.quality-summary{align-items:flex-start}.board-source{justify-content:flex-start}.quality-pill{font-size:10px}}
+
+/* V4.15 — compact comparison strip; read-only analytical controls. */
+.raw-source-note{display:block;color:var(--muted);font-size:12px;line-height:1.5;margin:0 0 8px}
+.raw-source-note:empty{display:none}
+.comparison-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:8px 12px;border-bottom:1px solid var(--outline);background:var(--panel)}
+.comparison-overview[hidden]{display:none}
+.overview-stat{display:grid;gap:3px;text-align:left;border:1px solid var(--outline);border-radius:8px;background:var(--elev);color:var(--fg);padding:8px 10px;cursor:pointer;min-width:0}
+.overview-stat:hover,.overview-stat:focus-visible{border-color:var(--cyan)}
+.overview-stat small,.overview-stat span{font-size:11px;color:var(--muted);line-height:1.2}
+.overview-stat b{font-size:21px;font-variant-numeric:tabular-nums;line-height:1.1}
+.overview-stat.move b,.overview-stat.new b{color:var(--green)}
+.overview-stat.gone b{color:var(--red)}
+.overview-stat.other b{color:var(--amber)}
+.return-key,.return-route.map-badge{color:var(--amber)}
+.flow-route.return-route .map-track,.flow-route.return-route .map-pulse{stroke:var(--amber)}
+@media(max-width:850px){.nav-main,.nav-side{gap:4px;flex-wrap:wrap}.navbtn{padding-inline:9px}.comparison-overview{grid-template-columns:repeat(2,minmax(0,1fr));padding:6px;gap:5px}.overview-stat{padding:5px 8px}.overview-stat b{font-size:17px}}
