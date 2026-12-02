@@ -375,11 +375,6 @@ body[data-mode=compare] .base-edge.edge-in,body[data-mode=compare] .base-edge.ed
    without competing with the information inside each block. */
 :root{--card-color-start:14%;--card-color-end:4%;--card-border-mix:38%}
 body[data-theme=light]{--card-color-start:9%;--card-color-end:2%;--card-border-mix:38%}
-.branch-zones{pointer-events:none}
-.branch-zone{fill:color-mix(in srgb,var(--surface) 44%,var(--board));stroke:color-mix(in srgb,var(--outline) 68%,var(--board));stroke-width:1.55}
-.branch-zone[data-branch=A]{fill:color-mix(in srgb,var(--pc-blue) 3%,var(--board))}
-.branch-zone[data-branch=B]{fill:color-mix(in srgb,var(--pc-cyan) 3%,var(--board))}
-.branch-zone[data-branch=C]{fill:color-mix(in srgb,var(--pc-purple) 3%,var(--board))}
 .node[data-card-color]{background:linear-gradient(160deg,color-mix(in srgb,var(--c) var(--card-color-start),var(--card)),color-mix(in srgb,var(--c) var(--card-color-end),var(--card)));border-radius:13px;border-width:1.5px}
 .node[data-card-color][data-node-role=entry],.node[data-card-color][data-node-role=hub]{background:linear-gradient(156deg,color-mix(in srgb,var(--c) 25%,var(--card)),color-mix(in srgb,var(--c) 10%,var(--card)));border-color:color-mix(in srgb,var(--c) 65%,var(--card-border))}
 .node[data-card-color][data-node-role=entry] .node-name,.node[data-card-color][data-node-role=hub] .node-name{font-weight:730}
