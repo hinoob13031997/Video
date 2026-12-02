@@ -198,19 +198,6 @@ function structuralLinks(){
 }
 function addStructuralEdges(){
  diagramRouter=D.createRouter(viewPositions);addDirectionMarkers();
- if(display==='graph'){
-  const group=document.createElementNS(svgNS,'g');group.setAttribute('class','branch-zones');
-  const zones=['A','B','C'].map(id=>{
-   const points=nodes.filter(n=>branchOf(n.id)===id).map(n=>viewPositions[n.id]).filter(Boolean);if(!points.length)return null;
-   return {id,x:Math.min(...points.map(p=>p.x))-CARD_W/2-28,y:Math.min(...points.map(p=>p.y))-25,right:Math.max(...points.map(p=>p.x))+CARD_W/2+28,bottom:Math.max(...points.map(p=>p.y))+CARD_H+28};
-  }).filter(Boolean);
-  for(const z of zones){
-   if(zones.some(q=>q!==z&&z.x<q.right&&z.right>q.x&&z.y<q.bottom&&z.bottom>q.y))continue;
-   const panel=document.createElementNS(svgNS,'rect');panel.setAttribute('class','branch-zone');panel.dataset.branch=z.id;
-   for(const [k,v] of Object.entries({x:z.x,y:z.y,width:z.right-z.x,height:z.bottom-z.y,rx:24}))panel.setAttribute(k,String(v));group.appendChild(panel);
-  }
-  svg.appendChild(group);
- }
  const frag=document.createDocumentFragment();
  for(const edge of structuralLinks()){
   const d=connectionPath(edge.from,edge.to,edge.kind);if(!d)continue;
