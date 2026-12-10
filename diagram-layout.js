@@ -13,7 +13,7 @@
   U8:[0,6],A2r:[1.5,6],A1r:[3.5,6],Ic:[7,6],U11:[8,6],
   U9:[0,7],A2n:[1,7],A2o:[2,7],A1n:[3,7],A1o:[4,7],Ir:[7,7],U13:[8,7],
   U5:[0,8],A2na:[1,8],A2nb:[2,8],A1na:[3,8],A1nb:[4,8],U1:[5,8],Iw:[6,8],In:[7,8],Io:[8,8],
-  Ina:[7,9],Inb:[8,9]
+  Ina:[7,9],Inb:[8,9],U17:[4,9],U18:[10,4]
  };
  // The space between the two succession branches is deliberately larger than
  // ordinary card spacing; the three primary branches have an even wider gutter.
