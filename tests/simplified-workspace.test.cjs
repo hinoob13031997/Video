@@ -20,7 +20,7 @@ test('dashboard has direct load and compare, no settings or CRM-like dialogs; an
 });
 test('load requires only current registry and optional checked rules',()=>{
  const h=fieldHarness({empty:true});
- h.ctx.openRaw();assert.equal(h.rawRun.disabled,true);assert.equal(h.$('#rawPreviousDetails').hidden,true);assert.match(h.$('#rawRuleStatus').textContent,/01.12.2026/);
+ h.ctx.openRaw();assert.equal(h.rawRun.disabled,true);assert.equal(h.$('#rawPreviousDetails').hidden,true);assert.match(h.$('#rawRuleStatus').textContent,/09.12.2026/);
  h.select('rawCurrent','today.xlsx');assert.equal(h.rawRun.disabled,false);assert.equal(h.rawRun.textContent,'Рассчитать воронку');
  h.$('#rawRules').files=[{name:'bad.xlsx'}];h.ctx.refreshRaw();assert.equal(h.rawRun.disabled,true);
  h.select('rawRules','rules.xlsx');assert.equal(h.rawRun.disabled,false);assert.match(h.$('#rawRuleStatus').textContent,/файл проверен/);

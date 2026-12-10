@@ -12,8 +12,8 @@ function harness(rows,missing=[]){
  return ctx;
 }
 const row=(patch={})=>({'Дата смерти':'01.01.2026','Дата Исполнительного документа':'01.02.2026','№ Исполнительного документа':'123','Номер ИП':'999','Сумма долга по ИП':'100000',...patch});
-test('synced rules retain 49 blocks, use exact cancellation criteria, and have no dependency cycles',()=>{
- assert.equal(nodes.length,49);
+test('synced rules retain 51 blocks, use exact cancellation criteria, and have no dependency cycles',()=>{
+ assert.equal(nodes.length,51);
  assert.deepEqual(baseline.A.sub,['C','U10']);assert.equal(baseline.A.from,'dead');
  assert.equal(baseline.B.c.length,0);assert.deepEqual(baseline.B.sub,['A','C']);
  assert.equal(baseline.U10.from,'dead');assert.ok(baseline.U10.sub.includes('C'));
@@ -41,12 +41,14 @@ test('raw bridge accepts built-in rules only when explicitly requested and prese
  class File{constructor(name){this.name=name}}
  const parent={postMessage:m=>sent.push(m)};
  const registry=new File('synthetic.xlsx'),custom=new File('rules.xlsx'),customCfg={custom:true};
- const ctx=vm.createContext({parent,window:{addEventListener:(type,fn)=>{ctx.handle=fn}},location:{origin:'http://local'},File,XLSX:{},bridgeBusy:false,bridgeRequest:null,bridgeWithReasons:false,DATA:null,RES:null,OWN:{},NORM:[],STR:[],deadMode:'',minAmt:0,selectedCessions:new Set(),bridgeBaseline:baseline,bridgeBaselineName:'Встроенные правила · 01.12.2026',statusEl:{textContent:''},cfg:baseline,N:[],applySaved(c){applied.push(c);ctx.cfg=c},reportBridge(){},loadRulesFile:async f=>{assert.equal(f,custom);ctx.cfg=customCfg;return{warns:[],missing:[]}},loadFile:async f=>{ctx.DATA={f,cols:columns}},missingRuleCols:()=>({}),colIdx:()=>0,ID_COL:'ID договора внутренний',nRows:()=>1,tick:async()=>{},buildShared:()=>({}),rulesBridge:async()=>{}});
+ const ctx=vm.createContext({parent,window:{addEventListener:(type,fn)=>{ctx.handle=fn}},location:{origin:'http://local'},File,XLSX:{},bridgeBusy:false,bridgeRequest:null,bridgeWithReasons:false,DATA:null,RES:null,OWN:{},NORM:[],STR:[],deadMode:'',minAmt:0,selectedCessions:new Set(),bridgeBaseline:baseline,bridgeBaselineName:'Встроенные правила · 09.12.2026',statusEl:{textContent:''},cfg:baseline,N:[],applySaved(c){applied.push(c);ctx.cfg=c},reportBridge(){},loadRulesFile:async f=>{assert.equal(f,custom);ctx.cfg=customCfg;return{warns:[],missing:[]}},loadFile:async f=>{ctx.DATA={f,cols:columns}},missingRuleCols:()=>({}),colIdx:()=>0,ID_COL:'ID договора внутренний',nRows:()=>1,tick:async()=>{},buildShared:()=>({}),rulesBridge:async()=>{}});
  vm.runInContext(message,ctx);
  const call=async payload=>{sent.length=0;applied.length=0;await ctx.handle({source:parent,origin:'http://local',data:{type:'neon-calculate-raw',request:'test',registry,...payload}});return sent.at(-1)};
- let result=await call({useBuiltInRules:true});assert.equal(result.type,'neon-raw-result');assert.equal(result.snapshot.rulesName,'Встроенные правила · 01.12.2026');assert.equal(result.snapshot.rulesConfig.U9.c[0].r.op,'ge');
+ let result=await call({useBuiltInRules:true});assert.equal(result.type,'neon-raw-result');assert.equal(result.snapshot.rulesName,'Встроенные правила · 09.12.2026');assert.equal(result.snapshot.rulesConfig.U9.c[0].r.op,'ge');
  result=await call({useBuiltInRules:true,rulesConfig:customCfg,rulesName:'Локальные'});assert.equal(result.snapshot.rulesName,'Локальные');assert.equal(result.snapshot.rulesConfig.custom,true);
  result=await call({useBuiltInRules:true,rules:custom});assert.equal(result.snapshot.rulesName,'rules.xlsx');
  result=await call({});assert.equal(result.type,'neon-raw-error');
  ctx.missingRuleCols=()=>({'Определение об отмене СП.Дата':['СА отменен']});result=await call({useBuiltInRules:true});assert.equal(result.type,'neon-raw-error');assert.match(result.message,/Определение об отмене СП\.Дата/);
 });
+
+test('current succession rules exclude blank, zero and nonnumeric type, and include numeric values, creditor INN or replacement; new blocks behave as configured',()=>{const rows=[row({'Вид судебного взыскания':'2'}),row({'Вид судебного взыскания':'-2'}),row({'Вид судебного взыскания':'0'}),row({'Вид судебного взыскания':''}),row({'Взыскатель по ИП (ИНН)':baseline.A1.c[1].r.val.split(';')[0]}),row({'Наличие определения о замене':'Да'}),row({'Рабочий статус':'Наследники установлены'}),row({'Вид судебного взыскания':'неизвестно'})];const {res,own}=harness(rows).computeSets(rows.map((_,i)=>i));assert.deepEqual([...res.A1],[0,1,4,5]);assert.deepEqual([...res.U17],[6]);assert.equal(own.U18,0);assert.ok(Object.hasOwn(harness(rows,['Вид судебного взыскания']).missingRuleCols(),'Вид судебного взыскания'))});

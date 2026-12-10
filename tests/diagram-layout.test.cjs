@@ -9,8 +9,8 @@ function collision(a,b,p){
  const l=p.x-D.CARD_W/2,r=p.x+D.CARD_W/2,t=p.y,bot=p.y+D.CARD_H;
  return a.x===b.x?a.x>l&&a.x<r&&Math.max(a.y,b.y)>t&&Math.min(a.y,b.y)<bot:a.y===b.y?a.y>t&&a.y<bot&&Math.max(a.x,b.x)>l&&Math.min(a.x,b.x)<r:true;
 }
-test('all 49 baseline blocks use a spacious fixed hierarchy and independent branch gutters',()=>{
- assert.equal(Object.keys(pos).length,49);assert.deepEqual(D.fullPositions([...nodes].reverse()),pos);
+test('all 51 baseline blocks use a spacious fixed hierarchy and independent branch gutters',()=>{
+ assert.equal(Object.keys(pos).length,51);assert.deepEqual(D.fullPositions([...nodes].reverse()),pos);
  for(const [id,p] of Object.entries(pos))for(const [other,q] of Object.entries(pos))if(id!==other)assert.ok(!overlaps(p,q),id+' overlaps '+other);
  const w=Math.max(...Object.values(pos).map(p=>p.x))+D.CARD_W/2+D.MARGIN,h=Math.max(...Object.values(pos).map(p=>p.y))+D.CARD_H+D.MARGIN;
  assert.ok(w<4900&&h<2200);
