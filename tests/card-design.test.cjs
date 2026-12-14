@@ -44,3 +44,18 @@ test('light theme is warm and low-glare, and the canvas has no dotted grid',()=>
  assert.doesNotMatch(css,/background-image:radial-gradient/);
  assert.doesNotMatch(css,/repeating-radial-gradient/);
 });
+
+test('high-DPI canvas uses native layout zoom instead of bitmap-like CSS transforms',()=>{
+ assert.match(source,/canvas\.style\.zoom=String\(scale\)/);
+ assert.match(source,/canvas\.style\.transform='none'/);
+ assert.match(source,/canvasOffset\.x\/scale/);
+ assert.doesNotMatch(source,/canvas\.style\.transform='scale\('/);
+ assert.match(css,/#canvas \.edges\{\s*shape-rendering:geometricPrecision/);
+ assert.match(css,/#canvas \.node-name,#canvas \.count/);
+});
+test('vector paths and typography request precision rendering without changing the map geometry',()=>{
+ assert.match(css,/stroke-linecap:round/);
+ assert.match(css,/stroke-linejoin:round/);
+ assert.match(css,/text-rendering:optimizeLegibility/);
+ assert.match(css,/font-kerning:normal/);
+});

@@ -273,11 +273,11 @@ function renderDiagram(reset=false){if(!analysis)return;structureMotionKey='';
  $('#boardSub').textContent=nodes.length+' блоков'+(display==='graph'&&draftNodes.size?' · '+draftNodes.size+' черновиков':'')+' · '+(current?.empty?'ожидание загрузки':current?.demo?'условные данные':singleMode?'локальный расчёт · строки реестра':'строки блоков · переходы по ID');$('#comparisonLabel').textContent=singleMode?(current?.file||'—')+' · '+(current.rulesName||'без предыдущего снимка'):(previous?.file||'—')+' → '+(current?.file||'—');
  setScale(scale);showFlow();highlight();drawMinimap();if(reset){if(display==='graph'){if(branch==='all')fitAll();else fitBranch(branch,false)}else if(display==='compare'){fitZoom()}else{const target=window.innerWidth<850?1:Math.min(1,Math.max(.85,(board.clientWidth-24)/sz.w));setScale(target);const p=viewPositions[branch==='all'?'root':branch]||viewPositions.root;board.scrollLeft=Math.max(0,(p?.x||765)*scale-board.clientWidth*.5);board.scrollTop=branch==='all'?0:Math.max(0,(p?.y||0)*scale-32);}}}
 function setScale(v){
- scale=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,Number(v)||1));canvas.style.transform='scale('+scale+')';canvas.classList.toggle('zoom-compact',scale<.5);canvas.classList.toggle('zoom-detail',scale>=1.15);
+ scale=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,Number(v)||1));canvas.style.transform='none';canvas.style.zoom=String(scale);canvas.classList.toggle('zoom-compact',scale<.5);canvas.classList.toggle('zoom-detail',scale>=1.15);
  // The scroll surface is sized in scaled world coordinates, not the transformed element's layout box.
  const width=Math.max(board.clientWidth,Math.ceil(worldSize.w*scale)),height=Math.max(board.clientHeight,Math.ceil(worldSize.h*scale));
  canvasOffset={x:Math.max(0,(width-worldSize.w*scale)/2),y:display==='graph'?Math.max(0,(height-worldSize.h*scale)/2):0};
- canvas.style.left=canvasOffset.x+'px';canvas.style.top=canvasOffset.y+'px';
+ canvas.style.left=(canvasOffset.x/scale)+'px';canvas.style.top=(canvasOffset.y/scale)+'px';
  wrap.style.width=width+'px';wrap.style.height=height+'px';
  $('#zoomVal').textContent=Math.round(scale*100)+'%';updateMinimapViewport();
 }

@@ -542,3 +542,31 @@ body[data-theme=light] .raw-check[data-state="error"]{color:#9c5e63}
 body[data-theme=light] .ai-query-summary{background:#e9e7df;border-color:#cbc9bf}
 body[data-theme=light] .ai-query-summary h4{color:#766a82}
 body[data-theme=light] .ai-upload-btn{color:#766a82}
+
+
+/* V4.25.0 — high-DPI vector canvas and native text rasterization. */
+#canvas{
+ transform:none!important;
+ transform-origin:0 0;
+}
+#canvas .edges{
+ shape-rendering:geometricPrecision;
+}
+#canvas .base-edge,#canvas .movement-track,#canvas .map-track{
+ shape-rendering:geometricPrecision;
+ stroke-linecap:round;
+ stroke-linejoin:round;
+}
+#canvas .node{
+ backface-visibility:visible;
+ -webkit-backface-visibility:visible;
+}
+#canvas .node-name,#canvas .count,#canvas .mini,#canvas .code{
+ text-rendering:optimizeLegibility;
+ font-kerning:normal;
+ font-optical-sizing:auto;
+ font-feature-settings:"kern" 1,"liga" 1;
+}
+@supports not (zoom: 1){
+ #canvas{transform:scale(var(--canvas-scale,1))!important}
+}
