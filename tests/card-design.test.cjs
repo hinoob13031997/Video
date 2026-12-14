@@ -34,14 +34,13 @@ test('premium theme switch is visible, persisted through preferences, and link t
  assert.match(css,/body\[data-theme=light\]/);
 });
 
-test('light theme is warm and low-glare, and the canvas has no dotted grid',()=>{
- assert.match(css,/body\[data-theme=light\]\{[^}]*--bg:#deddd5/s);
- assert.match(css,/--surface:#e9e7df/);
- assert.match(css,/--card:#f0eee7/);
- assert.match(css,/body\[data-theme=light\] \.node\[data-card-color\]\[data-node-role=entry\]/);
- assert.match(css,/\.board-scroll\{[^}]*background-image:linear-gradient/s);
- assert.match(css,/body\[data-theme=light\] \.board-scroll\{[^}]*linear-gradient/s);
- assert.doesNotMatch(css,/background-image:radial-gradient/);
+test('light theme has a clear canvas, cobalt entry cards, and a distinct return legend',()=>{
+ assert.match(css,/body\[data-theme=light\]\{[^}]*--bg:#f4f6fa/s);
+ assert.match(css,/--surface:#ffffff/);
+ assert.match(css,/body\[data-theme=light\] \.node\[data-card-color\]\[data-node-role=entry\]\{[^}]*background:#1952a9/s);
+ assert.match(css,/body\[data-theme=light\] \.board-scroll\{[^}]*background-image:none/s);
+ assert.match(html,/class="edge-key return-key".*?Возврат/);
+ assert.match(css,/return-key i\{border-top-style:dashed/);
  assert.doesNotMatch(css,/repeating-radial-gradient/);
 });
 

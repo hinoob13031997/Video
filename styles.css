@@ -461,43 +461,61 @@ body[data-theme=light] .base-edge.return-edge{stroke:var(--edge-return)}
 
 
 /* V4.19.0 — calm mineral light theme and a clean, signature canvas. */
+/* Light theme: the original funnel's porcelain field, cobalt hubs and semantic fills. */
 body[data-theme=light]{
  color-scheme:light;
- --bg:#deddd5;--surface:#e9e7df;--elev:#e4e2d9;--outline:#cbc9bf;
- --fg:#41443f;--muted:#62665f;--cyan:#587a77;--mag:#87768e;--purple:#707a91;
- --green:#5d826f;--amber:#947a54;--red:#9f6f72;
- --board:#e6e3da;--card:#f0eee7;--card-border:#d0cdc3;--focus:#dce4df;
- --shadow:0 6px 18px rgba(55,52,43,.08);
- --edge-base:#92978f;--edge-spine:#69786e;--edge-extra:#8e7c9e;--edge-return:#a18a69;
- --edge-in:#638794;--edge-out:#a1845d;--edge-halo:#c1bcae;
- --pc-blue:#788ba0;--pc-cyan:#6e9290;--pc-green:#72917e;--pc-yellow:#a9936d;
- --pc-orange:#ae806c;--pc-red:#ae7c7d;--pc-purple:#9182a2;--pc-pink:#aa8298;--pc-gray:#8a928b;
- --card-color-start:8%;--card-color-end:2.5%;--card-border-mix:31%;
+ --bg:#f4f6fa;--surface:#ffffff;--elev:#f2f5f9;--outline:#d1d9e5;
+ --fg:#172437;--muted:#4e6077;--cyan:#164ead;--mag:#744778;--purple:#5a487e;
+ --green:#237045;--amber:#85500f;--red:#a32239;
+ --board:#f7f9fc;--card:#ffffff;--card-border:#c3cedc;--focus:#e7effe;
+ --shadow:0 6px 20px #182f5510;
+ --edge-base:#708298;--edge-spine:#4d6787;--edge-extra:#754a92;--edge-return:#2458af;
+ --edge-in:#224fa3;--edge-out:#a13b50;--edge-halo:#c4d5ef;
+ --pc-blue:#3b73ca;--pc-cyan:#248497;--pc-green:#3d854f;--pc-yellow:#936919;
+ --pc-orange:#aa612a;--pc-red:#bd4552;--pc-purple:#7654a1;--pc-pink:#9d4f79;--pc-gray:#64778e;
+ --card-color-start:8%;--card-color-end:2%;--card-border-mix:44%;
 }
+body[data-theme=light] .board-scroll{
+ background-color:var(--board);background-image:none;
+}
+body[data-theme=dark] .board-scroll{
+ background-image:linear-gradient(132deg,#171c23 0%,#141920 51%,#1a2028 100%);
+}
+body[data-theme=light] .boardbox{box-shadow:0 5px 20px #182f550d}
 body[data-theme=light] .node[data-card-color]{
- box-shadow:0 3px 8px rgba(58,54,44,.07),inset 0 1px 0 rgba(255,255,255,.58);
+ background:color-mix(in srgb,var(--c) 6%,var(--card));
+ box-shadow:0 2px 6px #19345610;
 }
-body[data-theme=light] .node[data-card-color][data-node-role=entry],
+body[data-theme=light] .node[data-card-color]:before{display:none}
+body[data-theme=light] .node[data-card-color=gray]{background:var(--card)}
 body[data-theme=light] .node[data-card-color][data-node-role=hub]{
- background:linear-gradient(156deg,color-mix(in srgb,var(--c) 13%,var(--card)),color-mix(in srgb,var(--c) 6%,var(--card)));
- border-color:color-mix(in srgb,var(--c) 43%,var(--card-border));
- box-shadow:0 4px 10px rgba(58,54,44,.08),inset 0 1px 0 rgba(255,255,255,.62);
+ background:#e9f1ff;border-color:#7899cd;
 }
+body[data-theme=light] .node[data-card-color][data-node-role=entry]{
+ --entry-ink:#fff;
+ background:#1952a9;border-color:#1952a9;color:var(--entry-ink);
+}
+body[data-theme=light] .node[data-node-role=entry] :is(.node-name,.count,.code){color:var(--entry-ink)}
+body[data-theme=light] .node[data-node-role=entry] .mini{color:#e5efff}
 body[data-theme=light] .node[data-card-color]:hover{
- border-color:color-mix(in srgb,var(--c) 57%,var(--card-border));
- box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 18%,transparent),0 5px 12px rgba(58,54,44,.1);
+ border-color:var(--cyan);box-shadow:0 0 0 2px #cbdcff,0 6px 14px #18335817;
 }
 body[data-theme=light] .node[data-card-color].selected,
 body[data-theme=light] .node[data-card-color].spot-main{
- border-color:var(--cyan);
- box-shadow:0 0 0 2px color-mix(in srgb,var(--cyan) 72%,white),0 0 0 5px color-mix(in srgb,var(--cyan) 13%,transparent),0 6px 15px rgba(58,54,44,.1);
+ border-color:var(--red)!important;
+ box-shadow:0 0 0 2px var(--red),0 0 0 5px #f7d8df,0 6px 14px #18335819;
 }
-body[data-theme=light] .base-edge{stroke:var(--edge-base);filter:none;opacity:.82}
-body[data-theme=light] .base-edge.spine-edge{stroke:var(--edge-spine);opacity:.94}
-body[data-theme=light] .base-edge.extra-edge{stroke:var(--edge-extra);opacity:.9}
-body[data-theme=light] .base-edge.return-edge{stroke:var(--edge-return);opacity:.9}
+body[data-theme=light] .node[data-card-color].spot-main{outline:none}
+body[data-theme=light] .node[data-card-color].attention-flag{background:#fff5e3}
+body[data-theme=light] .node[data-card-color][data-node-role=entry].attention-flag{background:#1952a9}
+body[data-theme=light] .base-edge{stroke:var(--edge-base);filter:none;opacity:.88}
+body[data-theme=light] .base-edge.spine-edge{stroke:var(--edge-spine);opacity:.97}
+body[data-theme=light] .base-edge.extra-edge{stroke:var(--edge-extra);opacity:.96}
+body[data-theme=light] .base-edge.return-edge{stroke:var(--edge-return);opacity:.98}
 body[data-theme=light] .base-edge.edge-in{stroke:var(--edge-in);filter:none}
 body[data-theme=light] .base-edge.edge-out{stroke:var(--edge-out);filter:none}
+body[data-theme=light] .base-edge.spot-link{filter:none}
+body[data-theme=light] .base-edge.return-edge.spot-link{stroke:var(--edge-return)}
 body[data-theme=light] #arrowBase path{fill:var(--edge-base)}
 body[data-theme=light] #arrowIn path{fill:var(--edge-in)}
 body[data-theme=light] #arrowOut path{fill:var(--edge-out)}
@@ -510,38 +528,21 @@ body[data-theme=light] .edge-key.outgoing i{border-color:var(--edge-out)}
 body[data-theme=light] .edge-key.outgoing i:after{border-left-color:var(--edge-out)}
 body[data-theme=light] .edge-key.actual i{border-color:var(--green)}
 body[data-theme=light] .edge-key.actual i:after{border-left-color:var(--green)}
+body[data-theme=light] .edge-key.return-key{display:inline-flex;color:var(--edge-return)}
+body:not([data-theme=light]) .edge-key.return-key{display:none}
+body[data-theme=light] .edge-key.return-key i{border-top-style:dashed;border-color:var(--edge-return)}
+body[data-theme=light] .edge-key.return-key i:after{border-left-color:var(--edge-return)}
 
-/* A smooth, continuous canvas replaces the repeating dot grid. */
-.board-scroll{
- background-color:var(--board);
- background-image:linear-gradient(132deg,color-mix(in srgb,var(--board) 96%,var(--surface)) 0%,var(--board) 52%,color-mix(in srgb,var(--board) 91%,var(--surface)) 100%);
- background-repeat:no-repeat;
- background-size:100% 100%;
-}
-body[data-theme=light] .board-scroll{
- background-image:linear-gradient(132deg,#e9e6de 0%,#e5e2d9 51%,#ebe8e0 100%);
-}
-body[data-theme=dark] .board-scroll{
- background-image:linear-gradient(132deg,#171c23 0%,#141920 51%,#1a2028 100%);
-}
-
-/* Keep the data-quality inspector coherent with the softer light palette. */
-body[data-theme=light] .audit-metric{background:#e9e7df;border-color:#cbc9bf}
-body[data-theme=light] .audit-metric small{color:#62665f}
-body[data-theme=light] .audit-metric strong{color:#41443f}
-body[data-theme=light] .audit-metric.warn strong{color:#896d45}
-body[data-theme=light] .audit-brief{color:#62665f}
-body[data-theme=light] .audit-section{color:#41443f}
-body[data-theme=light] .audit-table-scroll{border-color:#cbc9bf}
-body[data-theme=light] .audit-table th,
-body[data-theme=light] .audit-table td{border-bottom-color:#d5d2c8}
-body[data-theme=light] .audit-table th{background:#e4e2d9}
-body[data-theme=light] .audit-column-btn{color:#587a77}
-body[data-theme=light] .raw-check[data-state="ok"]{color:#4d7b64}
-body[data-theme=light] .raw-check[data-state="error"]{color:#9c5e63}
-body[data-theme=light] .ai-query-summary{background:#e9e7df;border-color:#cbc9bf}
-body[data-theme=light] .ai-query-summary h4{color:#766a82}
-body[data-theme=light] .ai-upload-btn{color:#766a82}
+/* Continue the same surface hierarchy inside the data panels. */
+body[data-theme=light] :is(.audit-metric,.audit-table th,.ai-query-summary){background:var(--elev)}
+body[data-theme=light] :is(.audit-metric,.audit-table-scroll,.audit-table th,.audit-table td){border-color:var(--outline)}
+body[data-theme=light] :is(.audit-metric small,.audit-brief){color:var(--muted)}
+body[data-theme=light] :is(.audit-metric strong,.audit-section){color:var(--fg)}
+body[data-theme=light] .audit-metric.warn strong{color:var(--amber)}
+body[data-theme=light] .audit-column-btn{color:var(--cyan)}
+body[data-theme=light] .raw-check[data-state="ok"]{color:var(--green)}
+body[data-theme=light] .raw-check[data-state="error"]{color:var(--red)}
+body[data-theme=light] :is(.ai-query-summary h4,.ai-upload-btn){color:var(--cyan)}
 
 
 /* V4.25.0 — high-DPI vector canvas and native text rasterization. */
