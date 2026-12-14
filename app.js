@@ -4,8 +4,8 @@ const W=window.FlowWorkspace,prefs=W.loadPrefs(),cessionSelected=new Set();let m
 let viewEdit=false,layoutDrag=null,placementIds=new Set(),placementDraft={},draftNodes=new Map(),lockedPositions={};
 const PLACEMENT_KEY='neon-structure-v4151-placements';
 try{const p=JSON.parse(localStorage.getItem(PLACEMENT_KEY)||'{}');if(p&&typeof p==='object'&&!Array.isArray(p))lockedPositions=p}catch{}
-const colors={root:'#a1a1a1',cyan:'#a1a1a1',mag:'#a1a1a1',vio:'#a1a1a1',lime:'#70b899',amber:'#cda068',red:'#dd877b'};
-const cardPalette={blue:['Синий','#5371c7'],cyan:['Бирюзовый','#238892'],green:['Зелёный','#32805a'],yellow:['Янтарный','#997027'],orange:['Оранжевый','#b56c47'],red:['Красный','#b34d63'],purple:['Фиолетовый','#8064bb'],pink:['Розовый','#ac6387'],gray:['Серый','#6c7585']};
+const colors={root:'#93afd9',cyan:'#8ab7da',mag:'#b9a3dc',vio:'#9ea9db',lime:'#83cbb4',amber:'#d6b88d',red:'#d996a3'};
+const cardPalette={blue:['Синий','#79aaff'],cyan:['Бирюзовый','#5dcce1'],green:['Изумрудный','#65d8af'],yellow:['Золотистый','#f0c477'],orange:['Медный','#f0a37d'],red:['Красный','#f08999'],purple:['Аметистовый','#b69bf2'],pink:['Розовый','#e99acb'],gray:['Серебристый','#a8b6cb']};
 function cardColorKey(n,overrides={},config={}){
  const valid=x=>typeof x==='string'&&Object.prototype.hasOwnProperty.call(cardPalette,x);
  const manual=Object.prototype.hasOwnProperty.call(overrides||{},n.id)?overrides[n.id]:null;if(valid(manual))return manual;
@@ -246,7 +246,7 @@ function drawDraftCards(){
   const p=viewPositions[d.id];if(!p)continue;
   const b=document.createElement('button');b.type='button';b.className='node draft-node';b.dataset.id=d.id;b.dataset.titleSize=d.t.length>40?'long':d.t.length>26?'medium':'short';b.style.left=p.x+'px';b.style.top=p.y+'px';
   if(canMoveCard(d.id))b.classList.add('placement-card');
-  b.dataset.nodeRole='draft';b.dataset.cardColor='gray';b.innerHTML='<div class="node-head"><span class="code">'+esc(d.id)+'</span><span class="node-kind">ЧЕРНОВИК</span></div><div class="node-name">'+esc(d.t)+'</div><div class="node-bottom"><span class="mini">'+(canMoveCard(d.id)?'ПЕРЕТАЩИТЕ БЛОК':d.configured?'ПРАВИЛА СОХРАНЕНЫ':'НАСТРОИТЬ ПРАВИЛА')+'</span><span class="count">—</span></div>';
+  b.innerHTML='<span class="draft-tag">ЧЕРНОВИК</span><div class="code">'+esc(d.id)+'</div><div class="node-name">'+esc(d.t)+'</div><div class="node-bottom"><span class="mini">'+(canMoveCard(d.id)?'Перетащите блок':d.configured?'Правила сохранены · без расчёта':'Настроить правила')+'</span><span class="count">—</span></div>';
   b.title=d.t+' · Черновик, не входит в расчёт. Нажмите для редактирования правил; ПКМ — переместить.';
   b.addEventListener('click',()=>{if(!viewEdit)rulesEditor.open(d.id)});
   b.addEventListener('contextmenu',e=>{e.preventDefault();openDraftMenu(e,d.id)});
@@ -264,10 +264,9 @@ function renderDiagram(reset=false){if(!analysis)return;structureMotionKey='';
  if(display==='graph')for(const [id,p] of Object.entries(lockedPositions))if(viewPositions[id]&&!baselineNodes.some(n=>n.id===id)&&Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&!overlapsCard(id,p,viewPositions))viewPositions[id]={...p};
  refreshDraftPositions();const sz=calcSize(viewPositions);worldSize=sz;canvas.style.width=sz.w+'px';canvas.style.height=sz.h+'px';svg.setAttribute('width',sz.w);svg.setAttribute('height',sz.h);svg.setAttribute('viewBox',`0 0 ${sz.w} ${sz.h}`);svg.replaceChildren();layer.replaceChildren();badges.replaceChildren();
  rebuildAttention();const frag=document.createDocumentFragment();addStructuralEdges();
- for(const n of nodes){const p=viewPositions[n.id];if(!p)continue;const b=document.createElement('button');b.type='button';b.className='node';b.style.left=p.x+'px';b.style.top=p.y+'px';b.dataset.cardColor=cardColorKey({...n,t:current?.labels?.[n.id]||n.t},prefs.cardColors,current?.rulesConfig);b.dataset.id=n.id;b.dataset.nodeRole=['root','dead'].includes(n.id)?'entry':['A','B','C'].includes(n.id)?'hub':'stage';b.dataset.branch=branchOf(n.id);if(Object.hasOwn(cardPalette,prefs.cardColors?.[n.id])||Object.hasOwn(cardPalette,current?.rulesConfig?.[n.id]?.color))b.dataset.manualColor='true';
+ for(const n of nodes){const p=viewPositions[n.id];if(!p)continue;const b=document.createElement('button');b.type='button';b.className='node';b.style.left=p.x+'px';b.style.top=p.y+'px';b.dataset.cardColor=cardColorKey({...n,t:current?.labels?.[n.id]||n.t},prefs.cardColors,current?.rulesConfig);b.dataset.id=n.id;b.dataset.nodeRole=['root','dead'].includes(n.id)?'entry':['A','B','C'].includes(n.id)?'hub':'stage';
  const a=analysis.afterCount[n.id],before=analysis.beforeCount[n.id],delta=a-before;const title=current?.labels?.[n.id]||n.t;b.dataset.titleSize=title.length>40?'long':title.length>26?'medium':'short';const noRule=n.id!=="root"&&!current?.own?.[n.id]&&!current?.demo;
- const stat=currentStats[n.id]||{},issue=attentionMap.get(n.id);const shown=mapView==='debt'?(stat.known?compactMoney(stat.sum)+(stat.known<stat.count?'*':''):'—'):noRule?'—':fmt(a);const roleLabel=n.id==='root'?'ОБЩИЙ ПОТОК':n.id==='dead'?'БАЗОВЫЙ ФИЛЬТР':['A','B','C'].includes(n.id)?'НАПРАВЛЕНИЕ':'ЭТАП';
- b.innerHTML=`<div class="node-head"><span class="code">${esc(n.id)}</span><span class="node-kind">${roleLabel}</span></div><div class="node-name">${esc(title)}</div><div class="node-bottom"><span class="mini">${mapView==='debt'?'ДОЛГ, ₽':display==='compare'?'БЫЛО '+fmt(before):'ДОГОВОРОВ'}</span><span class="count">${shown}</span></div>${display==='compare'&&(analysis.blockAdded[n.id]||analysis.blockRemoved[n.id])?`<span class="delta change-pair" title="Пришли / ушли из блока — уникальные ID, без дублей; не обязательно переход между этапами"><span class="plus">${analysis.blockAdded[n.id]?'<i aria-hidden="true">↓</i>':''}+${fmt(analysis.blockAdded[n.id])}</span><span class="minus">${analysis.blockRemoved[n.id]?'<i aria-hidden="true">↑</i>':''}−${fmt(analysis.blockRemoved[n.id])}</span></span>`:''}`;
+ const stat=currentStats[n.id]||{},issue=attentionMap.get(n.id);const shown=mapView==='debt'?(stat.known?compactMoney(stat.sum)+(stat.known<stat.count?'*':''):'—'):noRule?'—':fmt(a);b.innerHTML=`<div class="code">${esc(n.id)}</div><div class="node-name">${esc(title)}</div><div class="node-bottom"><span class="mini">${mapView==='debt'?'Долг, ₽':display==='compare'?'Было '+fmt(before):'Договоров'}</span><span class="count">${shown}</span></div>${display==='compare'&&(analysis.blockAdded[n.id]||analysis.blockRemoved[n.id])?`<span class="delta change-pair" title="Пришли / ушли из блока — уникальные ID, без дублей; не обязательно переход между этапами"><span class="plus">${analysis.blockAdded[n.id]?'<i aria-hidden="true">↓</i>':''}+${fmt(analysis.blockAdded[n.id])}</span><span class="minus">${analysis.blockRemoved[n.id]?'<i aria-hidden="true">↑</i>':''}−${fmt(analysis.blockRemoved[n.id])}</span></span>`:''}`;
  if(issue&&mapView==='attention'){const mark=document.createElement('span');mark.className='node-attention';mark.textContent=issue[0].label;mark.title=issue.map(x=>x.label).join(' · ');b.appendChild(mark)}b.title=title+(currentStats[n.id]?.known?' · Долг '+fmt(Math.round(currentStats[n.id].sum))+' ₽':'')+(noRule?' · нет собственного условия расчёта':singleMode?' · строк '+fmt(a):' · было '+fmt(before)+' · стало '+fmt(a));b.addEventListener('click',()=>{if(!viewEdit)chooseNode(n.id,true,true)});b.addEventListener('dblclick',ev=>{ev.preventDefault();if(!viewEdit)focusBlock(n.id)});b.addEventListener('contextmenu',ev=>{ev.preventDefault();if(!viewEdit)openBlockMenu(ev,n.id)});b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!draggingView&&!spotlightOn){hoveredNode=n.id;highlight()}});b.addEventListener('pointerleave',()=>{if(hoveredNode===n.id){hoveredNode=null;highlight()}});frag.appendChild(b)}layer.appendChild(frag);drawDraftCards();drawDraftEdges();
  if(display==='vertical'||display==='compare'){for(const {x,title:text} of LANES){const e=document.createElement('div');e.className='lane-head';e.style.left=(x+laneOffset.x)+'px';e.style.top=(620+laneOffset.y)+'px';e.textContent=text;layer.appendChild(e)}}
  $('#boardTitle').textContent=display==='graph'?'Полная схема':display==='compare'?'Сравнение реестров':'Вертикальный обзор';
@@ -362,7 +361,7 @@ function syncStructuralMotion(target){
  const g=document.createElementNS(svgNS,'g');g.setAttribute('class','structure-motion');
  chosen.forEach((e,i)=>{
   const d=e.getAttribute('d');if(!d)return;
-  const close=e.classList.contains('near'),color=e.classList.contains('edge-in')?'var(--edge-in)':e.classList.contains('edge-out')?'var(--edge-out)':e.classList.contains('return-edge')?'var(--edge-return)':'var(--edge-spine)';
+  const close=e.classList.contains('near'),color=e.classList.contains('edge-in')?'#a7d6ff':e.classList.contains('edge-out')?'#f5cb88':'#b7c5d6';
   const trail=pathEl(d,'signal-trail'+(close?' signal-near':' signal-neutral'),color);
   trail.setAttribute('pathLength','100');trail.style.setProperty('--speed',((close?3.0:4.6)/motionSpeed)+'s');trail.style.setProperty('--delay',(-i*.37)+'s');g.appendChild(trail);
  });
@@ -763,19 +762,14 @@ let viewTimer=null;function saveViewSoon(){if(!prefs.restore||!current||current.
 function syncThemeButton(){
  const button=$('#themeToggle');if(!button)return;
  const light=prefs.theme==='light';
- const icon=light
-  ? '<svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.1A8.3 8.3 0 0 1 8.9 3.8 8.5 8.5 0 1 0 20.2 15.1Z"/></svg>'
-  : '<svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.7"/><path d="M12 2.2v2.1M12 19.7v2.1M4.9 4.9l1.5 1.5M17.6 17.6l1.5 1.5M2.2 12h2.1M19.7 12h2.1M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"/></svg>';
- button.innerHTML=icon+'<span>'+(light?'Тёмная тема':'Светлая тема')+'</span>';
+ button.textContent=light?'◐ Тёмная тема':'☼ Светлая тема';
  button.title=light?'Переключить на тёмную тему':'Переключить на светлую тему';
  button.setAttribute('aria-label',light?'Переключить на тёмную тему':'Переключить на светлую тему');
  button.setAttribute('aria-pressed',String(light));
 }
 function applyPrefs(){
  const theme=prefs.theme==='light'?'light':'dark';prefs.theme=theme;
- document.body.dataset.theme=theme;
- const themeColor=$('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='light'?'#e8e8e8':'#161616';
- syncThemeButton();
+ document.body.dataset.theme=theme;syncThemeButton();
  document.body.classList.toggle('show-codes',prefs.codes);$('#minimapBox').hidden=!prefs.minimap;liveLinks=true;W.savePrefs()
 }
 $('#themeToggle').addEventListener('click',()=>{prefs.theme=prefs.theme==='dark'?'light':'dark';applyPrefs()});
