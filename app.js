@@ -4,7 +4,7 @@ const W=window.FlowWorkspace,prefs=W.loadPrefs(),cessionSelected=new Set();let m
 let viewEdit=false,layoutDrag=null,placementIds=new Set(),placementDraft={},draftNodes=new Map(),lockedPositions={};
 const PLACEMENT_KEY='neon-structure-v4151-placements';
 try{const p=JSON.parse(localStorage.getItem(PLACEMENT_KEY)||'{}');if(p&&typeof p==='object'&&!Array.isArray(p))lockedPositions=p}catch{}
-const colors={root:'#8799f0',cyan:'#50aeb3',mag:'#9c90d5',vio:'#9c90d5',lime:'#67b78d',amber:'#c9a16d',red:'#d88793'};
+const colors={root:'#a1a1a1',cyan:'#a1a1a1',mag:'#a1a1a1',vio:'#a1a1a1',lime:'#70b899',amber:'#cda068',red:'#dd877b'};
 const cardPalette={blue:['Синий','#5371c7'],cyan:['Бирюзовый','#238892'],green:['Зелёный','#32805a'],yellow:['Янтарный','#997027'],orange:['Оранжевый','#b56c47'],red:['Красный','#b34d63'],purple:['Фиолетовый','#8064bb'],pink:['Розовый','#ac6387'],gray:['Серый','#6c7585']};
 function cardColorKey(n,overrides={},config={}){
  const valid=x=>typeof x==='string'&&Object.prototype.hasOwnProperty.call(cardPalette,x);
@@ -197,30 +197,8 @@ function structuralLinks(){
  }
  return result;
 }
-function addBranchZones(){
- if(display!=='graph'&&display!=='compare')return;
- const zones=[
-  {id:'A',label:'Судебный акт',tone:'zone-a'},
-  {id:'B',label:'Без судебного акта',tone:'zone-b'},
-  {id:'C',label:'Нотариальная надпись',tone:'zone-c'}
- ];
- for(const zone of zones){
-  if(collapsed&&branch!=='all'&&branch!==zone.id)continue;
-  const members=nodes.filter(n=>branchOf(n.id)===zone.id).map(n=>viewPositions[n.id]).filter(Boolean);
-  if(!members.length)continue;
-  const left=Math.min(...members.map(p=>p.x-CARD_W/2));
-  const top=Math.min(...members.map(p=>p.y));
-  const title=document.createElementNS(svgNS,'text');
-  title.setAttribute('class','branch-zone-title '+zone.tone);
-  title.setAttribute('x',String(left));
-  title.setAttribute('y',String(top-27));
-  title.setAttribute('aria-hidden','true');
-  title.textContent=zone.label;
-  svg.appendChild(title);
- }
-}
 function addStructuralEdges(){
- diagramRouter=D.createRouter(viewPositions);addDirectionMarkers();addBranchZones();
+ diagramRouter=D.createRouter(viewPositions);addDirectionMarkers();
  const frag=document.createDocumentFragment();
  for(const edge of structuralLinks()){
   const d=connectionPath(edge.from,edge.to,edge.kind);if(!d)continue;
@@ -286,7 +264,7 @@ function renderDiagram(reset=false){if(!analysis)return;structureMotionKey='';
  if(display==='graph')for(const [id,p] of Object.entries(lockedPositions))if(viewPositions[id]&&!baselineNodes.some(n=>n.id===id)&&Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&!overlapsCard(id,p,viewPositions))viewPositions[id]={...p};
  refreshDraftPositions();const sz=calcSize(viewPositions);worldSize=sz;canvas.style.width=sz.w+'px';canvas.style.height=sz.h+'px';svg.setAttribute('width',sz.w);svg.setAttribute('height',sz.h);svg.setAttribute('viewBox',`0 0 ${sz.w} ${sz.h}`);svg.replaceChildren();layer.replaceChildren();badges.replaceChildren();
  rebuildAttention();const frag=document.createDocumentFragment();addStructuralEdges();
- for(const n of nodes){const p=viewPositions[n.id];if(!p)continue;const b=document.createElement('button');b.type='button';b.className='node';b.style.left=p.x+'px';b.style.top=p.y+'px';b.dataset.cardColor=cardColorKey({...n,t:current?.labels?.[n.id]||n.t},prefs.cardColors,current?.rulesConfig);b.dataset.id=n.id;b.dataset.nodeRole=['root','dead'].includes(n.id)?'entry':['A','B','C'].includes(n.id)?'hub':'stage';b.dataset.branch=branchOf(n.id);
+ for(const n of nodes){const p=viewPositions[n.id];if(!p)continue;const b=document.createElement('button');b.type='button';b.className='node';b.style.left=p.x+'px';b.style.top=p.y+'px';b.dataset.cardColor=cardColorKey({...n,t:current?.labels?.[n.id]||n.t},prefs.cardColors,current?.rulesConfig);b.dataset.id=n.id;b.dataset.nodeRole=['root','dead'].includes(n.id)?'entry':['A','B','C'].includes(n.id)?'hub':'stage';b.dataset.branch=branchOf(n.id);if(Object.hasOwn(cardPalette,prefs.cardColors?.[n.id])||Object.hasOwn(cardPalette,current?.rulesConfig?.[n.id]?.color))b.dataset.manualColor='true';
  const a=analysis.afterCount[n.id],before=analysis.beforeCount[n.id],delta=a-before;const title=current?.labels?.[n.id]||n.t;b.dataset.titleSize=title.length>40?'long':title.length>26?'medium':'short';const noRule=n.id!=="root"&&!current?.own?.[n.id]&&!current?.demo;
  const stat=currentStats[n.id]||{},issue=attentionMap.get(n.id);const shown=mapView==='debt'?(stat.known?compactMoney(stat.sum)+(stat.known<stat.count?'*':''):'—'):noRule?'—':fmt(a);const roleLabel=n.id==='root'?'ОБЩИЙ ПОТОК':n.id==='dead'?'БАЗОВЫЙ ФИЛЬТР':['A','B','C'].includes(n.id)?'НАПРАВЛЕНИЕ':'ЭТАП';
  b.innerHTML=`<div class="node-head"><span class="code">${esc(n.id)}</span><span class="node-kind">${roleLabel}</span></div><div class="node-name">${esc(title)}</div><div class="node-bottom"><span class="mini">${mapView==='debt'?'ДОЛГ, ₽':display==='compare'?'БЫЛО '+fmt(before):'ДОГОВОРОВ'}</span><span class="count">${shown}</span></div>${display==='compare'&&(analysis.blockAdded[n.id]||analysis.blockRemoved[n.id])?`<span class="delta change-pair" title="Пришли / ушли из блока — уникальные ID, без дублей; не обязательно переход между этапами"><span class="plus">${analysis.blockAdded[n.id]?'<i aria-hidden="true">↓</i>':''}+${fmt(analysis.blockAdded[n.id])}</span><span class="minus">${analysis.blockRemoved[n.id]?'<i aria-hidden="true">↑</i>':''}−${fmt(analysis.blockRemoved[n.id])}</span></span>`:''}`;
@@ -796,7 +774,7 @@ function syncThemeButton(){
 function applyPrefs(){
  const theme=prefs.theme==='light'?'light':'dark';prefs.theme=theme;
  document.body.dataset.theme=theme;
- const themeColor=$('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='light'?'#e8ebef':'#121419';
+ const themeColor=$('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='light'?'#e8e8e8':'#161616';
  syncThemeButton();
  document.body.classList.toggle('show-codes',prefs.codes);$('#minimapBox').hidden=!prefs.minimap;liveLinks=true;W.savePrefs()
 }

@@ -7,19 +7,16 @@ test('card colors respect explicit settings, rule colors and semantic defaults',
  assert.equal(key({id:'A1n',t:'Отказ',k:'red'}),'red');assert.equal(key({id:'U5',t:'Анализ отказа',k:'amber'}),'yellow');
  assert.equal(key({id:'A1c',t:'На рассмотрении в суде',k:'cyan'}),'gray');assert.equal(key({id:'A',t:'Судебный акт вынесен'}),'blue');
 });
-test('theme switch persists and both themes use the new Open Canvas palette',()=>{
+test('theme switch persists and both themes use the monochrome Open Canvas palette',()=>{
  assert.match(html,/id="themeToggle"/);assert.match(source,/function syncThemeButton\(\)/);assert.match(source,/prefs\.theme=prefs\.theme==='dark'\?'light':'dark'/);
- assert.match(source,/document\.body\.dataset\.theme=theme/);assert.match(css,/--bg:#121419/);assert.match(css,/--bg:#e8ebef/);
- assert.match(css,/--card:#222631/);assert.match(css,/--card:#f5f6f9/);assert.match(css,/\.theme-toggle/);
+ assert.match(source,/document\.body\.dataset\.theme=theme/);assert.match(css,/--bg:#161616/);assert.match(css,/--bg:#e8e8e8/);
+ assert.match(css,/--card:#282828/);assert.match(css,/--card:#f5f5f5/);assert.match(css,/\.theme-toggle/);
 });
-test('three legal pathways have standalone headings and no enclosing fields',()=>{
- const zone=source.slice(source.indexOf('function addBranchZones(){'),source.indexOf('function addStructuralEdges(){'));
- for(const label of ['Судебный акт','Без судебного акта','Нотариальная надпись'])assert.ok(zone.includes(label));
- assert.match(zone,/createElementNS\(svgNS,'text'\)/);
- assert.doesNotMatch(zone,/createElementNS\(svgNS,'(?:rect|line)'\)/);
- assert.match(zone,/setAttribute\('aria-hidden','true'\)/);
- assert.match(css,/\.branch-zone-title\{/);
- assert.match(css,/\.branch-zone,\.branch-zone-rule\{display:none!important\}/);
+test('no duplicated branch captions or enclosing fields are created',()=>{
+ assert.doesNotMatch(source,/addBranchZones\(/);
+ assert.doesNotMatch(source,/branch-zone-title/);
+ assert.match(css,/\.branch-zone,\.branch-zone-title,\.branch-zone-rule\{display:none!important\}/);
+ assert.match(source,/class="node-name"/);
 });
 test('cards have a consistent instrument-like hierarchy and no left color stripe',()=>{
  assert.match(source,/class="node-head"/);assert.match(source,/class="node-kind"/);assert.match(source,/class="node-bottom"/);
@@ -36,5 +33,14 @@ test('connections have separate semantic styles and restrained motion',()=>{
  assert.match(css,/\.signal-trail/);assert.match(source,/var\(--edge-in\)/);assert.match(source,/var\(--edge-out\)/);assert.match(css,/prefers-reduced-motion:reduce/);
 });
 test('design docs describe cinematic craft without borrowing the example subject',()=>{
- assert.match(design,/Open Canvas/);assert.match(design,/Cinematic/);assert.match(design,/No space\/cosmic imagery/);assert.match(html,/V4\.22\.0/);
+ assert.match(design,/Open Canvas/);assert.match(design,/Cinematic/);assert.match(design,/No space\/cosmic imagery/);assert.match(html,/V4\.23\.0/);
+});
+
+test('neutral surfaces and structural routes remain distinct from interaction accents',()=>{
+ const active=css.slice(css.indexOf('/* V4.23.0'));
+ assert.match(active,/background:var\(--card\);border:1\.5px solid var\(--card-border\)/);
+ assert.match(active,/stroke:var\(--edge-spine\)/);
+ assert.match(css,/--edge-spine:#c3c3c3/);
+ assert.match(css,/--edge-spine:#4f4f4f/);
+ assert.match(active,/\.node\[data-manual-color\] \.node-kind\{color:var\(--c\)\}/);
 });
