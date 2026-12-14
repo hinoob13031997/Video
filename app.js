@@ -759,9 +759,20 @@ function confirmPlacement(){if(!viewEdit||layoutDrag)return;const next={...locke
 
 $('#placementSave').addEventListener('click',confirmPlacement);$('#placementCancel').addEventListener('click',()=>cancelPlacement());
 let viewTimer=null;function saveViewSoon(){if(!prefs.restore||!current||current.empty)return;clearTimeout(viewTimer);viewTimer=setTimeout(()=>{prefs.view={scale,left:board.scrollLeft,top:board.scrollTop,branch,display,minAmt:$('#minAmt').value,death:$('#deathFilter').value,cessions:[...cessionSelected]};W.savePrefs()},180)}
-function applyPrefs(){
- document.body.dataset.theme=prefs.theme;document.body.classList.toggle('show-codes',prefs.codes);$('#minimapBox').hidden=!prefs.minimap;liveLinks=true;W.savePrefs()
+function syncThemeButton(){
+ const button=$('#themeToggle');if(!button)return;
+ const light=prefs.theme==='light';
+ button.textContent=light?'◐ Тёмная тема':'☼ Светлая тема';
+ button.title=light?'Переключить на тёмную тему':'Переключить на светлую тему';
+ button.setAttribute('aria-label',light?'Переключить на тёмную тему':'Переключить на светлую тему');
+ button.setAttribute('aria-pressed',String(light));
 }
+function applyPrefs(){
+ const theme=prefs.theme==='light'?'light':'dark';prefs.theme=theme;
+ document.body.dataset.theme=theme;syncThemeButton();
+ document.body.classList.toggle('show-codes',prefs.codes);$('#minimapBox').hidden=!prefs.minimap;liveLinks=true;W.savePrefs()
+}
+$('#themeToggle').addEventListener('click',()=>{prefs.theme=prefs.theme==='dark'?'light':'dark';applyPrefs()});
 $$('[data-workspace=funnel]').forEach(b=>b.addEventListener('click',()=>setMode('vertical')));
 $('#filtersBtn').addEventListener('click',()=>{paintCessions();$('#filtersDialog').showModal()});$('#cessionSearch').addEventListener('input',paintCessions);$('#filtersApply').addEventListener('click',()=>{$('#filtersDialog').close();recompute().catch(e=>setStatus('Фильтры не рассчитаны: '+e.message));saveViewSoon()});$('#filtersReset').addEventListener('click',()=>{$('#minAmt').value='';$('#deathFilter').value='all';cessionSelected.clear();paintCessions();recompute().catch(e=>setStatus('Фильтры не рассчитаны: '+e.message));saveViewSoon()});
 $('#collapseBtn').addEventListener('click',()=>{collapsed=!collapsed;$('#collapseBtn').setAttribute('aria-pressed',String(collapsed));$('#collapseBtn').classList.toggle('on',collapsed);highlight()});

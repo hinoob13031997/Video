@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const source=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
+const source=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8'),css=fs.readFileSync(path.join(__dirname,'..','styles.css'),'utf8'),html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const context=vm.createContext({});
 vm.runInContext(source.slice(source.indexOf('const cardPalette='),source.indexOf('const rows=')),context);
 const key=context.cardColorKey;
@@ -20,4 +20,16 @@ test('spotlight selects only target, direct rule neighbors and actual transition
  const peers=context.spotlightPeers('x',links,routes);
  assert.deepEqual([...peers].sort(),['child','destination','parent','source','x']);
  assert.equal(links.length,4);assert.equal(routes.length,3);
+});
+
+test('premium theme switch is visible, persisted through preferences, and link types remain distinct',()=>{
+ assert.match(html,/id="themeToggle"/);
+ assert.match(source,/function syncThemeButton\(\)/);
+ assert.match(source,/prefs\.theme=prefs\.theme==='dark'\?'light':'dark'/);
+ assert.match(source,/document\.body\.dataset\.theme=theme/);
+ assert.match(css,/\.theme-toggle/);
+ assert.match(css,/\.base-edge\.extra-edge/);
+ assert.match(css,/\.base-edge\.return-edge/);
+ assert.match(css,/\.spotlight-active \.base-edge\.spot-link/);
+ assert.match(css,/body\[data-theme=light\]/);
 });
