@@ -33,3 +33,14 @@ test('premium theme switch is visible, persisted through preferences, and link t
  assert.match(css,/\.spotlight-active \.base-edge\.spot-link/);
  assert.match(css,/body\[data-theme=light\]/);
 });
+
+test('light theme is warm and low-glare, and the canvas has no dotted grid',()=>{
+ assert.match(css,/body\[data-theme=light\]\{[^}]*--bg:#deddd5/s);
+ assert.match(css,/--surface:#e9e7df/);
+ assert.match(css,/--card:#f0eee7/);
+ assert.match(css,/body\[data-theme=light\] \.node\[data-card-color\]\[data-node-role=entry\]/);
+ assert.match(css,/\.board-scroll\{[^}]*background-image:linear-gradient/s);
+ assert.match(css,/body\[data-theme=light\] \.board-scroll\{[^}]*linear-gradient/s);
+ assert.doesNotMatch(css,/background-image:radial-gradient/);
+ assert.doesNotMatch(css,/repeating-radial-gradient/);
+});
