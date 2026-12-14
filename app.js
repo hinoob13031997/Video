@@ -4,8 +4,8 @@ const W=window.FlowWorkspace,prefs=W.loadPrefs(),cessionSelected=new Set();let m
 let viewEdit=false,layoutDrag=null,placementIds=new Set(),placementDraft={},draftNodes=new Map(),lockedPositions={};
 const PLACEMENT_KEY='neon-structure-v4151-placements';
 try{const p=JSON.parse(localStorage.getItem(PLACEMENT_KEY)||'{}');if(p&&typeof p==='object'&&!Array.isArray(p))lockedPositions=p}catch{}
-const colors={root:'#b59a6b',cyan:'#71998a',mag:'#938b80',vio:'#898477',lime:'#789a76',amber:'#c19a62',red:'#b9786d'};
-const cardPalette={blue:['Сланец','#788b91'],cyan:['Нефрит','#5d8f80'],green:['Хвоя','#63876d'],yellow:['Латунь','#a88754'],orange:['Медь','#a66e54'],red:['Терракота','#a76861'],purple:['Графит','#777b83'],pink:['Пыльная роза','#997879'],gray:['Олово','#85877e']};
+const colors={root:'#8799f0',cyan:'#50aeb3',mag:'#9c90d5',vio:'#9c90d5',lime:'#67b78d',amber:'#c9a16d',red:'#d88793'};
+const cardPalette={blue:['Синий','#5371c7'],cyan:['Бирюзовый','#238892'],green:['Зелёный','#32805a'],yellow:['Янтарный','#997027'],orange:['Оранжевый','#b56c47'],red:['Красный','#b34d63'],purple:['Фиолетовый','#8064bb'],pink:['Розовый','#ac6387'],gray:['Серый','#6c7585']};
 function cardColorKey(n,overrides={},config={}){
  const valid=x=>typeof x==='string'&&Object.prototype.hasOwnProperty.call(cardPalette,x);
  const manual=Object.prototype.hasOwnProperty.call(overrides||{},n.id)?overrides[n.id]:null;if(valid(manual))return manual;
@@ -200,20 +200,23 @@ function structuralLinks(){
 function addBranchZones(){
  if(display!=='graph'&&display!=='compare')return;
  const zones=[
-  {id:'A',label:'01  /  СУДЕБНЫЙ АКТ',tone:'zone-a'},
-  {id:'B',label:'02  /  БЕЗ СУДЕБНОГО АКТА',tone:'zone-b'},
-  {id:'C',label:'03  /  НОТАРИАЛЬНАЯ НАДПИСЬ',tone:'zone-c'}
+  {id:'A',label:'Судебный акт',tone:'zone-a'},
+  {id:'B',label:'Без судебного акта',tone:'zone-b'},
+  {id:'C',label:'Нотариальная надпись',tone:'zone-c'}
  ];
  for(const zone of zones){
   if(collapsed&&branch!=='all'&&branch!==zone.id)continue;
   const members=nodes.filter(n=>branchOf(n.id)===zone.id).map(n=>viewPositions[n.id]).filter(Boolean);
   if(!members.length)continue;
-  const left=Math.min(...members.map(p=>p.x-CARD_W/2))-30,right=Math.max(...members.map(p=>p.x+CARD_W/2))+30;
-  const top=Math.min(...members.map(p=>p.y))-66,bottom=Math.max(...members.map(p=>p.y+CARD_H))+34;
-  const rect=document.createElementNS(svgNS,'rect');rect.setAttribute('class','branch-zone '+zone.tone);
-  rect.setAttribute('x',String(left));rect.setAttribute('y',String(top));rect.setAttribute('width',String(right-left));rect.setAttribute('height',String(bottom-top));rect.setAttribute('rx','22');rect.setAttribute('aria-hidden','true');svg.appendChild(rect);
-  const title=document.createElementNS(svgNS,'text');title.setAttribute('class','branch-zone-title '+zone.tone);title.setAttribute('x',String(left+22));title.setAttribute('y',String(top+37));title.setAttribute('aria-hidden','true');title.textContent=zone.label;svg.appendChild(title);
-  const rule=document.createElementNS(svgNS,'line');rule.setAttribute('class','branch-zone-rule '+zone.tone);rule.setAttribute('x1',String(left+22));rule.setAttribute('x2',String(right-22));rule.setAttribute('y1',String(top+51));rule.setAttribute('y2',String(top+51));rule.setAttribute('aria-hidden','true');svg.appendChild(rule);
+  const left=Math.min(...members.map(p=>p.x-CARD_W/2));
+  const top=Math.min(...members.map(p=>p.y));
+  const title=document.createElementNS(svgNS,'text');
+  title.setAttribute('class','branch-zone-title '+zone.tone);
+  title.setAttribute('x',String(left));
+  title.setAttribute('y',String(top-27));
+  title.setAttribute('aria-hidden','true');
+  title.textContent=zone.label;
+  svg.appendChild(title);
  }
 }
 function addStructuralEdges(){
@@ -793,7 +796,7 @@ function syncThemeButton(){
 function applyPrefs(){
  const theme=prefs.theme==='light'?'light':'dark';prefs.theme=theme;
  document.body.dataset.theme=theme;
- const themeColor=$('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='light'?'#e8e9e3':'#151613';
+ const themeColor=$('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='light'?'#e8ebef':'#121419';
  syncThemeButton();
  document.body.classList.toggle('show-codes',prefs.codes);$('#minimapBox').hidden=!prefs.minimap;liveLinks=true;W.savePrefs()
 }
