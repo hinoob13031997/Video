@@ -4,8 +4,8 @@ const W=window.FlowWorkspace,prefs=W.loadPrefs(),cessionSelected=new Set();let m
 let viewEdit=false,layoutDrag=null,placementIds=new Set(),placementDraft={},draftNodes=new Map(),lockedPositions={};
 const PLACEMENT_KEY='neon-structure-v4151-placements';
 try{const p=JSON.parse(localStorage.getItem(PLACEMENT_KEY)||'{}');if(p&&typeof p==='object'&&!Array.isArray(p))lockedPositions=p}catch{}
-const colors={root:'#82a7c7',cyan:'#71b5ae',mag:'#8798a5',vio:'#8798a5',lime:'#83b99a',amber:'#d8a56e',red:'#ce8588'};
-const cardPalette={blue:['Синий','#416f94'],cyan:['Бирюзовый','#2e7c78'],green:['Изумрудный','#347b5f'],yellow:['Охра','#936d37'],orange:['Медный','#a76040'],red:['Красный','#a64e58'],purple:['Сланцевый','#647487'],pink:['Пыльная роза','#985e72'],gray:['Графитовый','#687b88']};
+const colors={root:'#b59a6b',cyan:'#71998a',mag:'#938b80',vio:'#898477',lime:'#789a76',amber:'#c19a62',red:'#b9786d'};
+const cardPalette={blue:['Сланец','#788b91'],cyan:['Нефрит','#5d8f80'],green:['Хвоя','#63876d'],yellow:['Латунь','#a88754'],orange:['Медь','#a66e54'],red:['Терракота','#a76861'],purple:['Графит','#777b83'],pink:['Пыльная роза','#997879'],gray:['Олово','#85877e']};
 function cardColorKey(n,overrides={},config={}){
  const valid=x=>typeof x==='string'&&Object.prototype.hasOwnProperty.call(cardPalette,x);
  const manual=Object.prototype.hasOwnProperty.call(overrides||{},n.id)?overrides[n.id]:null;if(valid(manual))return manual;
@@ -200,29 +200,20 @@ function structuralLinks(){
 function addBranchZones(){
  if(display!=='graph'&&display!=='compare')return;
  const zones=[
-  {id:'A',label:'Судебный акт',tone:'zone-a'},
-  {id:'B',label:'Без судебного акта',tone:'zone-b'},
-  {id:'C',label:'Нотариальная надпись',tone:'zone-c'}
+  {id:'A',label:'01  /  СУДЕБНЫЙ АКТ',tone:'zone-a'},
+  {id:'B',label:'02  /  БЕЗ СУДЕБНОГО АКТА',tone:'zone-b'},
+  {id:'C',label:'03  /  НОТАРИАЛЬНАЯ НАДПИСЬ',tone:'zone-c'}
  ];
  for(const zone of zones){
   if(collapsed&&branch!=='all'&&branch!==zone.id)continue;
   const members=nodes.filter(n=>branchOf(n.id)===zone.id).map(n=>viewPositions[n.id]).filter(Boolean);
   if(!members.length)continue;
-  const left=Math.min(...members.map(p=>p.x-CARD_W/2))-38;
-  const right=Math.max(...members.map(p=>p.x+CARD_W/2))+38;
-  const top=Math.min(...members.map(p=>p.y))-64;
-  const bottom=Math.max(...members.map(p=>p.y+CARD_H))+42;
-  const rect=document.createElementNS(svgNS,'rect');
-  rect.setAttribute('class','branch-zone '+zone.tone);
-  rect.setAttribute('x',String(left));rect.setAttribute('y',String(top));
-  rect.setAttribute('width',String(right-left));rect.setAttribute('height',String(bottom-top));
-  rect.setAttribute('rx','20');rect.setAttribute('aria-hidden','true');
-  svg.appendChild(rect);
-  const title=document.createElementNS(svgNS,'text');
-  title.setAttribute('class','branch-zone-title '+zone.tone);
-  title.setAttribute('x',String(left+24));title.setAttribute('y',String(top+39));
-  title.setAttribute('aria-hidden','true');title.textContent=zone.label;
-  svg.appendChild(title);
+  const left=Math.min(...members.map(p=>p.x-CARD_W/2))-30,right=Math.max(...members.map(p=>p.x+CARD_W/2))+30;
+  const top=Math.min(...members.map(p=>p.y))-66,bottom=Math.max(...members.map(p=>p.y+CARD_H))+34;
+  const rect=document.createElementNS(svgNS,'rect');rect.setAttribute('class','branch-zone '+zone.tone);
+  rect.setAttribute('x',String(left));rect.setAttribute('y',String(top));rect.setAttribute('width',String(right-left));rect.setAttribute('height',String(bottom-top));rect.setAttribute('rx','22');rect.setAttribute('aria-hidden','true');svg.appendChild(rect);
+  const title=document.createElementNS(svgNS,'text');title.setAttribute('class','branch-zone-title '+zone.tone);title.setAttribute('x',String(left+22));title.setAttribute('y',String(top+37));title.setAttribute('aria-hidden','true');title.textContent=zone.label;svg.appendChild(title);
+  const rule=document.createElementNS(svgNS,'line');rule.setAttribute('class','branch-zone-rule '+zone.tone);rule.setAttribute('x1',String(left+22));rule.setAttribute('x2',String(right-22));rule.setAttribute('y1',String(top+51));rule.setAttribute('y2',String(top+51));rule.setAttribute('aria-hidden','true');svg.appendChild(rule);
  }
 }
 function addStructuralEdges(){
@@ -274,7 +265,7 @@ function drawDraftCards(){
   const p=viewPositions[d.id];if(!p)continue;
   const b=document.createElement('button');b.type='button';b.className='node draft-node';b.dataset.id=d.id;b.dataset.titleSize=d.t.length>40?'long':d.t.length>26?'medium':'short';b.style.left=p.x+'px';b.style.top=p.y+'px';
   if(canMoveCard(d.id))b.classList.add('placement-card');
-  b.innerHTML='<span class="draft-tag">ЧЕРНОВИК</span><div class="code">'+esc(d.id)+'</div><div class="node-name">'+esc(d.t)+'</div><div class="node-bottom"><span class="mini">'+(canMoveCard(d.id)?'Перетащите блок':d.configured?'Правила сохранены · без расчёта':'Настроить правила')+'</span><span class="count">—</span></div>';
+  b.dataset.nodeRole='draft';b.dataset.cardColor='gray';b.innerHTML='<div class="node-head"><span class="code">'+esc(d.id)+'</span><span class="node-kind">ЧЕРНОВИК</span></div><div class="node-name">'+esc(d.t)+'</div><div class="node-bottom"><span class="mini">'+(canMoveCard(d.id)?'ПЕРЕТАЩИТЕ БЛОК':d.configured?'ПРАВИЛА СОХРАНЕНЫ':'НАСТРОИТЬ ПРАВИЛА')+'</span><span class="count">—</span></div>';
   b.title=d.t+' · Черновик, не входит в расчёт. Нажмите для редактирования правил; ПКМ — переместить.';
   b.addEventListener('click',()=>{if(!viewEdit)rulesEditor.open(d.id)});
   b.addEventListener('contextmenu',e=>{e.preventDefault();openDraftMenu(e,d.id)});
@@ -292,9 +283,10 @@ function renderDiagram(reset=false){if(!analysis)return;structureMotionKey='';
  if(display==='graph')for(const [id,p] of Object.entries(lockedPositions))if(viewPositions[id]&&!baselineNodes.some(n=>n.id===id)&&Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&!overlapsCard(id,p,viewPositions))viewPositions[id]={...p};
  refreshDraftPositions();const sz=calcSize(viewPositions);worldSize=sz;canvas.style.width=sz.w+'px';canvas.style.height=sz.h+'px';svg.setAttribute('width',sz.w);svg.setAttribute('height',sz.h);svg.setAttribute('viewBox',`0 0 ${sz.w} ${sz.h}`);svg.replaceChildren();layer.replaceChildren();badges.replaceChildren();
  rebuildAttention();const frag=document.createDocumentFragment();addStructuralEdges();
- for(const n of nodes){const p=viewPositions[n.id];if(!p)continue;const b=document.createElement('button');b.type='button';b.className='node';b.style.left=p.x+'px';b.style.top=p.y+'px';b.dataset.cardColor=cardColorKey({...n,t:current?.labels?.[n.id]||n.t},prefs.cardColors,current?.rulesConfig);b.dataset.id=n.id;b.dataset.nodeRole=['root','dead'].includes(n.id)?'entry':['A','B','C'].includes(n.id)?'hub':'stage';
+ for(const n of nodes){const p=viewPositions[n.id];if(!p)continue;const b=document.createElement('button');b.type='button';b.className='node';b.style.left=p.x+'px';b.style.top=p.y+'px';b.dataset.cardColor=cardColorKey({...n,t:current?.labels?.[n.id]||n.t},prefs.cardColors,current?.rulesConfig);b.dataset.id=n.id;b.dataset.nodeRole=['root','dead'].includes(n.id)?'entry':['A','B','C'].includes(n.id)?'hub':'stage';b.dataset.branch=branchOf(n.id);
  const a=analysis.afterCount[n.id],before=analysis.beforeCount[n.id],delta=a-before;const title=current?.labels?.[n.id]||n.t;b.dataset.titleSize=title.length>40?'long':title.length>26?'medium':'short';const noRule=n.id!=="root"&&!current?.own?.[n.id]&&!current?.demo;
- const stat=currentStats[n.id]||{},issue=attentionMap.get(n.id);const shown=mapView==='debt'?(stat.known?compactMoney(stat.sum)+(stat.known<stat.count?'*':''):'—'):noRule?'—':fmt(a);b.innerHTML=`<div class="code">${esc(n.id)}</div><div class="node-name">${esc(title)}</div><div class="node-bottom"><span class="mini">${mapView==='debt'?'Долг, ₽':display==='compare'?'Было '+fmt(before):'Договоров'}</span><span class="count">${shown}</span></div>${display==='compare'&&(analysis.blockAdded[n.id]||analysis.blockRemoved[n.id])?`<span class="delta change-pair" title="Пришли / ушли из блока — уникальные ID, без дублей; не обязательно переход между этапами"><span class="plus">${analysis.blockAdded[n.id]?'<i aria-hidden="true">↓</i>':''}+${fmt(analysis.blockAdded[n.id])}</span><span class="minus">${analysis.blockRemoved[n.id]?'<i aria-hidden="true">↑</i>':''}−${fmt(analysis.blockRemoved[n.id])}</span></span>`:''}`;
+ const stat=currentStats[n.id]||{},issue=attentionMap.get(n.id);const shown=mapView==='debt'?(stat.known?compactMoney(stat.sum)+(stat.known<stat.count?'*':''):'—'):noRule?'—':fmt(a);const roleLabel=n.id==='root'?'ОБЩИЙ ПОТОК':n.id==='dead'?'БАЗОВЫЙ ФИЛЬТР':['A','B','C'].includes(n.id)?'НАПРАВЛЕНИЕ':'ЭТАП';
+ b.innerHTML=`<div class="node-head"><span class="code">${esc(n.id)}</span><span class="node-kind">${roleLabel}</span></div><div class="node-name">${esc(title)}</div><div class="node-bottom"><span class="mini">${mapView==='debt'?'ДОЛГ, ₽':display==='compare'?'БЫЛО '+fmt(before):'ДОГОВОРОВ'}</span><span class="count">${shown}</span></div>${display==='compare'&&(analysis.blockAdded[n.id]||analysis.blockRemoved[n.id])?`<span class="delta change-pair" title="Пришли / ушли из блока — уникальные ID, без дублей; не обязательно переход между этапами"><span class="plus">${analysis.blockAdded[n.id]?'<i aria-hidden="true">↓</i>':''}+${fmt(analysis.blockAdded[n.id])}</span><span class="minus">${analysis.blockRemoved[n.id]?'<i aria-hidden="true">↑</i>':''}−${fmt(analysis.blockRemoved[n.id])}</span></span>`:''}`;
  if(issue&&mapView==='attention'){const mark=document.createElement('span');mark.className='node-attention';mark.textContent=issue[0].label;mark.title=issue.map(x=>x.label).join(' · ');b.appendChild(mark)}b.title=title+(currentStats[n.id]?.known?' · Долг '+fmt(Math.round(currentStats[n.id].sum))+' ₽':'')+(noRule?' · нет собственного условия расчёта':singleMode?' · строк '+fmt(a):' · было '+fmt(before)+' · стало '+fmt(a));b.addEventListener('click',()=>{if(!viewEdit)chooseNode(n.id,true,true)});b.addEventListener('dblclick',ev=>{ev.preventDefault();if(!viewEdit)focusBlock(n.id)});b.addEventListener('contextmenu',ev=>{ev.preventDefault();if(!viewEdit)openBlockMenu(ev,n.id)});b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!draggingView&&!spotlightOn){hoveredNode=n.id;highlight()}});b.addEventListener('pointerleave',()=>{if(hoveredNode===n.id){hoveredNode=null;highlight()}});frag.appendChild(b)}layer.appendChild(frag);drawDraftCards();drawDraftEdges();
  if(display==='vertical'||display==='compare'){for(const {x,title:text} of LANES){const e=document.createElement('div');e.className='lane-head';e.style.left=(x+laneOffset.x)+'px';e.style.top=(620+laneOffset.y)+'px';e.textContent=text;layer.appendChild(e)}}
  $('#boardTitle').textContent=display==='graph'?'Полная схема':display==='compare'?'Сравнение реестров':'Вертикальный обзор';
@@ -389,7 +381,7 @@ function syncStructuralMotion(target){
  const g=document.createElementNS(svgNS,'g');g.setAttribute('class','structure-motion');
  chosen.forEach((e,i)=>{
   const d=e.getAttribute('d');if(!d)return;
-  const close=e.classList.contains('near'),color=e.classList.contains('edge-in')?'#a7d6ff':e.classList.contains('edge-out')?'#f5cb88':'#b7c5d6';
+  const close=e.classList.contains('near'),color=e.classList.contains('edge-in')?'var(--edge-in)':e.classList.contains('edge-out')?'var(--edge-out)':e.classList.contains('return-edge')?'var(--edge-return)':'var(--edge-spine)';
   const trail=pathEl(d,'signal-trail'+(close?' signal-near':' signal-neutral'),color);
   trail.setAttribute('pathLength','100');trail.style.setProperty('--speed',((close?3.0:4.6)/motionSpeed)+'s');trail.style.setProperty('--delay',(-i*.37)+'s');g.appendChild(trail);
  });
@@ -801,7 +793,7 @@ function syncThemeButton(){
 function applyPrefs(){
  const theme=prefs.theme==='light'?'light':'dark';prefs.theme=theme;
  document.body.dataset.theme=theme;
- const themeColor=$('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='light'?'#e8edf1':'#0d151c';
+ const themeColor=$('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='light'?'#e8e9e3':'#151613';
  syncThemeButton();
  document.body.classList.toggle('show-codes',prefs.codes);$('#minimapBox').hidden=!prefs.minimap;liveLinks=true;W.savePrefs()
 }

@@ -1,79 +1,79 @@
-# NEON FLOW — Design system
+# NEON FLOW — Atelier Design System
 
-## Visual direction: Precision Atlas
+## Direction
 
-NEON FLOW is an operational map of legal-work pathways, not a generic SaaS dashboard or a neon flowchart. Its visual language combines the clarity of Swiss wayfinding, the structure of a legal case index, and the calm precision of an archival catalogue.
+**Atelier** is a premium operational interface built with the craft standards of a cinematic digital product. The reference is execution quality — precise composition, lighting, depth, typography, motion and detail — not a copied theme or subject matter.
 
-The map must feel distinctive, legible at a glance, and suitable for long daily sessions.
+NEON FLOW remains a practical legal-process map. No decorative space imagery, generic neon effects, ornamental grids, or visual elements that compete with the data.
 
-## Principles
+## Visual principles
 
-- Neutral surfaces carry 90% or more of the interface. Color is reserved for the three legal pathways, semantic stage states, and active navigation.
-- Three persistent branch zones distinguish: **Судебный акт** (slate blue), **Без судебного акта** (deep teal), and **Нотариальная надпись** (copper).
-- Branch zones are subtle SVG surfaces behind the route lines; they never obscure nodes or change calculation membership.
-- Cards use a complete border, a quiet tinted surface, a single elevation recipe, and a consistent radius. No left-side color stripe.
-- Main routes are solid and clear; additional links are dashed teal; return links are dashed copper; selected inbound/outbound links use green and amber.
-- Focus never erases context. Unrelated cards remain readable at 56% opacity or higher; connected neighbors stay fully legible.
-- The canvas has no dotted grid, repeating pattern, glass blur, or decorative neon glow.
+1. **Material, not decoration.** Use restrained graphite, mineral and porcelain surfaces with subtle edge lighting, layered depth and carefully controlled shadows.
+2. **Quiet hierarchy.** Neutral surfaces dominate. Champagne, jade and copper accents communicate structure and state, never decoration alone.
+3. **Map first.** The three legal pathways are separated by generous gutters, clear section labels and a consistent card rhythm. The graph remains the primary visual object.
+4. **Cards as instruments.** Every card has one readable title, one clear metric and concise metadata. IDs are secondary and can be revealed. Cards use full perimeters, not generic left-side color bars.
+5. **Connections as routes.** Parent links are continuous; additional links are jade dashed; return links are copper dotted; active incoming/outgoing paths are jade and champagne. Rounded corners, clear arrowheads and subtle motion preserve direction.
+6. **Motion with purpose.** Light packets appear only on relevant paths and are limited in number. Hover, focus and camera movement are smooth. No constant pulsing or decorative loops.
+7. **Context stays visible.** Focus never makes unrelated cards disappear. Selection emphasizes the target and its neighbors without washing out the rest of the map.
 
-## Tokens
+## Theme tokens
 
-### Dark
-
-| Token | Value |
-|---|---|
-| Background | `#0d151c` |
-| Surface | `#14202a` |
-| Elevated surface | `#1d2b36` |
-| Board | `#111a23` |
-| Card | `#1a2832` |
-| Main text | `#edf3f5` |
-| Secondary text | `#b0bdc5` |
-| Outline | `#3a4b57` |
-| Primary accent | `#81b7ae` |
-
-### Light
+### Graphite (dark)
 
 | Token | Value |
 |---|---|
-| Background | `#e8edf1` |
-| Surface | `#f6f8fa` |
-| Elevated surface | `#edf2f5` |
-| Board | `#e7edf1` |
-| Card | `#fbfcfd` |
-| Main text | `#1b2a34` |
-| Secondary text | `#4c616e` |
-| Outline | `#c7d3dc` |
-| Primary accent | `#286d68` |
+| Background | `#151613` |
+| Surface | `#1d1e1a` |
+| Elevated | `#262721` |
+| Board | `#11120f` |
+| Card | `#252620` |
+| Main text | `#f0f0e9` |
+| Secondary text | `#b8b9ad` |
+| Outline | `#45463d` |
+| Accent | `#c4a36c` |
 
-### Semantic accents
+### Mineral (light)
 
-- Branch A: slate blue.
-- Branch B: deep teal.
-- Branch C: copper.
-- Positive outcome: green.
-- Warning / pending review: ochre.
-- Refusal / archive / missing data: muted red.
-- Neutral processing: slate.
+| Token | Value |
+|---|---|
+| Background | `#e8e9e3` |
+| Surface | `#f0f1eb` |
+| Elevated | `#e4e6df` |
+| Board | `#e3e5de` |
+| Card | `#f2f3ed` |
+| Main text | `#292b25` |
+| Secondary text | `#5e6258` |
+| Outline | `#c4c7bc` |
+| Accent | `#8b6d43` |
 
-## Type and geometry
+## Semantic palette
 
-- UI font: Inter, then system sans-serif fallbacks.
-- Main card title: 25px; fit-to-map title: 34px, with 30px / 27px for medium and long labels.
-- Card count: 31px; fit-to-map count: 33px.
-- Spacing scale: 4, 8, 12, 16, 24, 32px.
-- Card radius: 14px; panel radius: 18px; controls: 10px.
-- Existing logical card dimensions remain 300 × 148px. The map geometry and rule engine are not changed by this visual system.
+- Branch A — quiet slate / mineral.
+- Branch B — deep jade.
+- Branch C — muted copper.
+- Positive outcomes — restrained green.
+- Pending or review — champagne / brass.
+- Refusal, archive, missing data — terracotta.
+- Neutral stages — graphite / pewter.
 
-## Interaction and accessibility
+## Typography and geometry
 
-- Theme choice persists in the user's local preferences; the browser theme-color follows the active theme.
-- Focus ring is visible and uses the active accent.
-- Focused paths are stronger, but unrelated blocks remain readable.
-- Motion is limited to purposeful state changes; reduced-motion preferences are respected.
-- Text and muted labels meet WCAG AA contrast against their card surfaces.
-- Branch zones are decorative SVG elements with `aria-hidden`; they do not capture pointer events.
+- Font stack: Inter, Aptos, Segoe UI, system sans-serif; no remote font dependency.
+- Main card title: 20px; medium 18.5px; long 17px.
+- Fit-to-map title: 29px; medium 27px; long 24px.
+- Main metric: 29px; fit-to-map metric: 35px.
+- Standard card: 316 × 160px; horizontal step 386px; vertical step 216px.
+- Card radius 16px; panel radius 19px; control radius 11px.
+- Spacing rhythm: 4, 8, 12, 16, 24, 32px.
 
-## Explicitly avoid
+## Interaction
 
-Beige/cream surfaces, washed-out pastel cards, left-edge color bars, dotted backgrounds, heavy glow, excessive gradients, and icon glyphs in place of vector icons.
+- The theme choice is persisted locally; the browser theme-color follows the selected theme.
+- Focus and hover use subtle edge lighting, not strong neon glows.
+- The minimap, inspector, dialogs, editor and AI panel share the same surface and radius system.
+- Motion respects `prefers-reduced-motion`.
+- The original rule engine, block membership, imported data, local AI and privacy boundary are not altered by the visual system.
+
+## Non-goals
+
+No space/cosmic imagery, no stock dashboard look, no beige wash, no stark white glare, no dotted board, no left-edge color stripes, no heavy glass blur, no perpetual glow, and no movement that changes rule semantics.

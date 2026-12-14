@@ -1,7 +1,7 @@
 /* Presentation geometry only — never changes membership, rules, or transition counts. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.FlowDiagram=api})(typeof window==='undefined'?globalThis:window,function(){
  'use strict';
- const CARD_W=300,CARD_H=148,COL_STEP=366,ROW_STEP=204,MARGIN=76;
+ const CARD_W=316,CARD_H=160,COL_STEP=386,ROW_STEP=216,MARGIN=84;
  // Logical hierarchy: entry spine, three separate branch zones, parallel
  // claimant/debtor spines with centered forks, then terminal outcomes.
  // Additional gaps between zones keep neighboring branches visually independent.

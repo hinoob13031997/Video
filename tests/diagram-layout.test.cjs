@@ -13,7 +13,7 @@ test('all 51 baseline blocks use a spacious fixed hierarchy and independent bran
  assert.equal(Object.keys(pos).length,51);assert.deepEqual(D.fullPositions([...nodes].reverse()),pos);
  for(const [id,p] of Object.entries(pos))for(const [other,q] of Object.entries(pos))if(id!==other)assert.ok(!overlaps(p,q),id+' overlaps '+other);
  const w=Math.max(...Object.values(pos).map(p=>p.x))+D.CARD_W/2+D.MARGIN,h=Math.max(...Object.values(pos).map(p=>p.y))+D.CARD_H+D.MARGIN;
- assert.ok(w<4900&&h<2200);
+ assert.ok(w<5100&&h<2350);
  assert.equal(pos.root.x,pos.dead.x);assert.ok(pos.dead.y-pos.root.y-D.CARD_H>=50);assert.equal(pos.A.y,pos.B.y);assert.equal(pos.B.y,pos.C.y);
  assert.ok(pos.Bm.x-pos.U10.x-D.CARD_W>=150);assert.ok(pos.U14.x-pos.Bc.x-D.CARD_W>=150);
  assert.equal(pos.A2.x,pos.A2s.x);assert.equal(pos.A2s.x,pos.A2c.x);assert.equal(pos.A1.x,pos.A1s.x);
@@ -48,10 +48,10 @@ test('opposite transition directions use different channel geometry, without cha
  assert.match(r.path('A1s','A1r',{reversePair:true}),/Q/);
 });
 test('presentation CSS independently sizes title and count and matches layout dimensions',()=>{
- const last=css.slice(css.indexOf('/* V4.15.2 — compact presentation layout'));
- assert.ok(last.includes('.node{width:'+D.CARD_W+'px;height:'+D.CARD_H+'px'));
- assert.match(last,/\.zoom-compact \.node \.node-name,\.zoom-compact \.node\[data-card-color\] \.node-name\{font-size:28px/);
- assert.match(last,/\.zoom-compact \.node \.count,\.zoom-compact \.node\[data-card-color\] \.count\{font-size:27px/);
+ const last=css.slice(css.indexOf('/* V4.21.0'));
+ assert.match(last,new RegExp('\\.node\\{[^}]*width:'+D.CARD_W+'px;height:'+D.CARD_H+'px','s'));
+ assert.match(last,/\.zoom-compact \.node \.node-name,\.zoom-compact \.node\[data-card-color\] \.node-name\{font-size:29px/);
+ assert.match(last,/\.zoom-compact \.node \.count,\.zoom-compact \.node\[data-card-color\] \.count\{font-size:35px/);
 });
 
 test('full scheme branch selector fits the chosen branch without changing the map',()=>{
