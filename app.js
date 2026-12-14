@@ -4,8 +4,8 @@ const W=window.FlowWorkspace,prefs=W.loadPrefs(),cessionSelected=new Set();let m
 let viewEdit=false,layoutDrag=null,placementIds=new Set(),placementDraft={},draftNodes=new Map(),lockedPositions={};
 const PLACEMENT_KEY='neon-structure-v4151-placements';
 try{const p=JSON.parse(localStorage.getItem(PLACEMENT_KEY)||'{}');if(p&&typeof p==='object'&&!Array.isArray(p))lockedPositions=p}catch{}
-const colors={root:'#93afd9',cyan:'#8ab7da',mag:'#b9a3dc',vio:'#9ea9db',lime:'#83cbb4',amber:'#d6b88d',red:'#d996a3'};
-const cardPalette={blue:['Синий','#79aaff'],cyan:['Бирюзовый','#5dcce1'],green:['Изумрудный','#65d8af'],yellow:['Золотистый','#f0c477'],orange:['Медный','#f0a37d'],red:['Красный','#f08999'],purple:['Аметистовый','#b69bf2'],pink:['Розовый','#e99acb'],gray:['Серебристый','#a8b6cb']};
+const colors={root:'#82a7c7',cyan:'#71b5ae',mag:'#8798a5',vio:'#8798a5',lime:'#83b99a',amber:'#d8a56e',red:'#ce8588'};
+const cardPalette={blue:['Синий','#416f94'],cyan:['Бирюзовый','#2e7c78'],green:['Изумрудный','#347b5f'],yellow:['Охра','#936d37'],orange:['Медный','#a76040'],red:['Красный','#a64e58'],purple:['Сланцевый','#647487'],pink:['Пыльная роза','#985e72'],gray:['Графитовый','#687b88']};
 function cardColorKey(n,overrides={},config={}){
  const valid=x=>typeof x==='string'&&Object.prototype.hasOwnProperty.call(cardPalette,x);
  const manual=Object.prototype.hasOwnProperty.call(overrides||{},n.id)?overrides[n.id]:null;if(valid(manual))return manual;
@@ -197,8 +197,36 @@ function structuralLinks(){
  }
  return result;
 }
+function addBranchZones(){
+ if(display!=='graph'&&display!=='compare')return;
+ const zones=[
+  {id:'A',label:'Судебный акт',tone:'zone-a'},
+  {id:'B',label:'Без судебного акта',tone:'zone-b'},
+  {id:'C',label:'Нотариальная надпись',tone:'zone-c'}
+ ];
+ for(const zone of zones){
+  if(collapsed&&branch!=='all'&&branch!==zone.id)continue;
+  const members=nodes.filter(n=>branchOf(n.id)===zone.id).map(n=>viewPositions[n.id]).filter(Boolean);
+  if(!members.length)continue;
+  const left=Math.min(...members.map(p=>p.x-CARD_W/2))-38;
+  const right=Math.max(...members.map(p=>p.x+CARD_W/2))+38;
+  const top=Math.min(...members.map(p=>p.y))-64;
+  const bottom=Math.max(...members.map(p=>p.y+CARD_H))+42;
+  const rect=document.createElementNS(svgNS,'rect');
+  rect.setAttribute('class','branch-zone '+zone.tone);
+  rect.setAttribute('x',String(left));rect.setAttribute('y',String(top));
+  rect.setAttribute('width',String(right-left));rect.setAttribute('height',String(bottom-top));
+  rect.setAttribute('rx','20');rect.setAttribute('aria-hidden','true');
+  svg.appendChild(rect);
+  const title=document.createElementNS(svgNS,'text');
+  title.setAttribute('class','branch-zone-title '+zone.tone);
+  title.setAttribute('x',String(left+24));title.setAttribute('y',String(top+39));
+  title.setAttribute('aria-hidden','true');title.textContent=zone.label;
+  svg.appendChild(title);
+ }
+}
 function addStructuralEdges(){
- diagramRouter=D.createRouter(viewPositions);addDirectionMarkers();
+ diagramRouter=D.createRouter(viewPositions);addDirectionMarkers();addBranchZones();
  const frag=document.createDocumentFragment();
  for(const edge of structuralLinks()){
   const d=connectionPath(edge.from,edge.to,edge.kind);if(!d)continue;
@@ -762,14 +790,19 @@ let viewTimer=null;function saveViewSoon(){if(!prefs.restore||!current||current.
 function syncThemeButton(){
  const button=$('#themeToggle');if(!button)return;
  const light=prefs.theme==='light';
- button.textContent=light?'◐ Тёмная тема':'☼ Светлая тема';
+ const icon=light
+  ? '<svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.1A8.3 8.3 0 0 1 8.9 3.8 8.5 8.5 0 1 0 20.2 15.1Z"/></svg>'
+  : '<svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.7"/><path d="M12 2.2v2.1M12 19.7v2.1M4.9 4.9l1.5 1.5M17.6 17.6l1.5 1.5M2.2 12h2.1M19.7 12h2.1M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"/></svg>';
+ button.innerHTML=icon+'<span>'+(light?'Тёмная тема':'Светлая тема')+'</span>';
  button.title=light?'Переключить на тёмную тему':'Переключить на светлую тему';
  button.setAttribute('aria-label',light?'Переключить на тёмную тему':'Переключить на светлую тему');
  button.setAttribute('aria-pressed',String(light));
 }
 function applyPrefs(){
  const theme=prefs.theme==='light'?'light':'dark';prefs.theme=theme;
- document.body.dataset.theme=theme;syncThemeButton();
+ document.body.dataset.theme=theme;
+ const themeColor=$('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='light'?'#e8edf1':'#0d151c';
+ syncThemeButton();
  document.body.classList.toggle('show-codes',prefs.codes);$('#minimapBox').hidden=!prefs.minimap;liveLinks=true;W.savePrefs()
 }
 $('#themeToggle').addEventListener('click',()=>{prefs.theme=prefs.theme==='dark'?'light':'dark';applyPrefs()});
