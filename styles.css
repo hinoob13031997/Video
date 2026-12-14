@@ -570,3 +570,9 @@ body[data-theme=light] .ai-upload-btn{color:#766a82}
 @supports not (zoom: 1){
  #canvas{transform:scale(var(--canvas-scale,1))!important}
 }
+
+/* Keep structural returns legible in a focused branch, including comparison. */
+body.spotlight-active .base-edge.return-edge.spot-link{
+ opacity:1!important;stroke:var(--edge-return);
+ stroke-width:max(5.2px,var(--return-stroke-min,5.2px))!important;
+}

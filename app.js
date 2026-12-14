@@ -201,7 +201,9 @@ function structuralLinks(){
 function addStructuralEdges(){
  diagramRouter=D.createRouter(viewPositions);addDirectionMarkers();
  const frag=document.createDocumentFragment(),edges=structuralLinks();
- const separate=diagramRouter.separateIncoming(edges,'U2');
+ const separate=new Map();
+ for(const target of new Set(edges.filter(e=>e.kind==='return').map(e=>e.to)))
+  for(const [edge,path] of diagramRouter.separateIncoming(edges,target))separate.set(edge,path);
  for(const edge of edges){
   const d=separate.get(edge)||connectionPath(edge.from,edge.to,edge.kind);if(!d)continue;
   const spine=edge.kind==='parent'&&(['root','dead','A','B','C'].includes(edge.from)||['A1s','A1c','A1r','A2s','A2c','A2r','I','Is','Ic','Ir'].includes(edge.to));
@@ -275,7 +277,8 @@ function renderDiagram(reset=false){if(!analysis)return;structureMotionKey='';
  $('#boardSub').textContent=nodes.length+' блоков'+(display==='graph'&&draftNodes.size?' · '+draftNodes.size+' черновиков':'')+' · '+(current?.empty?'ожидание загрузки':current?.demo?'условные данные':singleMode?'локальный расчёт · строки реестра':'строки блоков · переходы по ID');$('#comparisonLabel').textContent=singleMode?(current?.file||'—')+' · '+(current.rulesName||'без предыдущего снимка'):(previous?.file||'—')+' → '+(current?.file||'—');
  setScale(scale);showFlow();highlight();drawMinimap();if(reset){if(display==='graph'){if(branch==='all')fitAll();else fitBranch(branch,false)}else if(display==='compare'){fitZoom()}else{const target=window.innerWidth<850?1:Math.min(1,Math.max(.85,(board.clientWidth-24)/sz.w));setScale(target);const p=viewPositions[branch==='all'?'root':branch]||viewPositions.root;board.scrollLeft=Math.max(0,(p?.x||765)*scale-board.clientWidth*.5);board.scrollTop=branch==='all'?0:Math.max(0,(p?.y||0)*scale-32);}}}
 function setScale(v){
- scale=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,Number(v)||1));canvas.style.transform='none';canvas.style.zoom=String(scale);canvas.classList.toggle('zoom-compact',scale<.5);canvas.classList.toggle('zoom-detail',scale>=1.15);
+ scale=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,Number(v)||1));
+ canvas.style.setProperty('--return-stroke-min',Math.min(25,1.55/scale)+'px');canvas.style.transform='none';canvas.style.zoom=String(scale);canvas.classList.toggle('zoom-compact',scale<.5);canvas.classList.toggle('zoom-detail',scale>=1.15);
  // The scroll surface is sized in scaled world coordinates, not the transformed element's layout box.
  const width=Math.max(board.clientWidth,Math.ceil(worldSize.w*scale)),height=Math.max(board.clientHeight,Math.ceil(worldSize.h*scale));
  canvasOffset={x:Math.max(0,(width-worldSize.w*scale)/2),y:display==='graph'?Math.max(0,(height-worldSize.h*scale)/2):0};
@@ -323,7 +326,7 @@ function highlight(){
  }
  for(const e of $$('.base-edge')){
   const into=e.dataset.b===target||prefs.chain&&incoming.has(e.dataset.a)&&incoming.has(e.dataset.b),out=e.dataset.a===target||prefs.chain&&outgoing.has(e.dataset.a)&&outgoing.has(e.dataset.b);
-  const nearSpot=branchMask?branchMask.edge(e.dataset.a,e.dataset.b):spotlightOn&&(e.dataset.a===target||e.dataset.b===target);e.classList.toggle('spot-muted',focused&&!nearSpot);e.classList.toggle('spot-link',nearSpot);e.classList.toggle('collapsed',!nearSpot&&((display==='compare'&&changedOnly&&[e.dataset.a,e.dataset.b].some(id=>!sourceIds.has(id)&&!targetIds.has(id)&&!analysis.blockAdded[id]&&!analysis.blockRemoved[id]&&analysis.beforeCount[id]===analysis.afterCount[id]&&id!==target))||collapsed&&branch!=='all'&&[e.dataset.a,e.dataset.b].some(id=>!['root','dead'].includes(id)&&branchOf(id)!==branch)));e.classList.toggle('near',into||out);e.classList.toggle('edge-in',into);e.classList.toggle('edge-out',out);
+  const nearSpot=branchMask?branchMask.edge(e.dataset.a,e.dataset.b,e.dataset.kind):spotlightOn&&(e.dataset.a===target||e.dataset.b===target);e.classList.toggle('spot-muted',focused&&!nearSpot);e.classList.toggle('spot-link',nearSpot);e.classList.toggle('collapsed',!nearSpot&&((display==='compare'&&changedOnly&&[e.dataset.a,e.dataset.b].some(id=>!sourceIds.has(id)&&!targetIds.has(id)&&!analysis.blockAdded[id]&&!analysis.blockRemoved[id]&&analysis.beforeCount[id]===analysis.afterCount[id]&&id!==target))||collapsed&&branch!=='all'&&[e.dataset.a,e.dataset.b].some(id=>!['root','dead'].includes(id)&&branchOf(id)!==branch)));e.classList.toggle('near',into||out);e.classList.toggle('edge-in',into);e.classList.toggle('edge-out',out);
   e.setAttribute('marker-end','url(#'+(into?'arrowIn':out?'arrowOut':e.dataset.kind==='return'?'arrowReturn':'arrowBase')+')');
  }
  for(const e of $$('.flow-route,.map-badge')){const related=branchMask?branchMask.edge(e.dataset.from,e.dataset.to):e.dataset.from===target||e.dataset.to===target;e.classList.toggle('spot-muted',focused&&!related);e.classList.toggle('spot-link',focused&&related)}

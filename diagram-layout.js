@@ -153,7 +153,7 @@
  // Give the solid path and the dashed returns into a shared card their own rails.
   function separateIncoming(edges,target){
    const incoming=edges.filter(e=>e.to===target),avoid=[],usedEnds=[],result=new Map();
-   if(incoming.filter(e=>e.kind==='return').length<2)return result;
+   if(!incoming.some(e=>e.kind==='return'))return result;
    for(const edge of incoming.filter(e=>e.kind!=='return')){
     const line=polyline(edge.from,edge.to,edge);if(line.length){avoid.push(line);usedEnds.push(line.at(-1))}
    }
