@@ -83,7 +83,7 @@
    const list=Object.entries(edges).map(([side,b])=>{const [dx,dy]=SIDE[side],start=pt(b.x+dx*2,b.y+dy*2),end=pt(b.x+dx*4,b.y+dy*4),escape=pt(b.x+dx*esc,b.y+dy*esc);xs.add(escape.x);ys.add(escape.y);return{side,start,end,escape,dir:direction(side)}});
    ports.set(id,list);
   }
-  if(!entries.length)return {polyline:()=>[],path:()=>''};
+  if(!entries.length)return {polyline:()=>[],path:()=>'',separateIncoming:()=>new Map()};
   xs.add(Math.min(...rects.map(r=>r.l))-14);xs.add(Math.max(...rects.map(r=>r.r))+14);
   ys.add(Math.min(...rects.map(r=>r.t))-14);ys.add(Math.max(...rects.map(r=>r.b))+14);
   const x=[...xs].sort((a,b)=>a-b),y=[...ys].sort((a,b)=>a-b),nx=x.length,ny=y.length,count=nx*ny;
@@ -100,7 +100,12 @@
    }
    links[i]=list;
   }
-  function polyline(from,to,{kind='parent',reversePair=false}={}){
+  function overlap(a,b,c,d){
+   if(a.x===b.x&&a.x===c.x&&a.x===d.x)return Math.max(0,Math.min(Math.max(a.y,b.y),Math.max(c.y,d.y))-Math.max(Math.min(a.y,b.y),Math.min(c.y,d.y)));
+   if(a.y===b.y&&a.y===c.y&&a.y===d.y)return Math.max(0,Math.min(Math.max(a.x,b.x),Math.max(c.x,d.x))-Math.max(Math.min(a.x,b.x),Math.min(c.x,d.x)));
+   return 0;
+  }
+  function polyline(from,to,{kind='parent',reversePair=false,avoid=[],usedEnds=[]}={}){
    if(from===to||!positions[from]||!positions[to])return [];
    const a=positions[from],b=positions[to],dx=b.x-a.x,dy=b.y-a.y;
    let first=Math.abs(dy)>=CARD_H*.8?(dy>0?'b':'t'):(dx>=0?'r':'l'),last=opposite[first];
@@ -118,8 +123,11 @@
    const penalty=(side,ideal)=>(side===ideal?0:side===opposite[ideal]?140:70);
    const goals=new Map();
    for(const p of targets){const j=node(p.escape);if(valid[j])goals.set(j,{p,fee:penalty(p.side,last)})}
+   const targetFee=p=>penalty(p.side,last)+(usedEnds.some(q=>dist(q,p.end)<1)?2500:0);
+   for(const g of goals.values())g.fee=targetFee(g.p);
+   const reuse=(a,b)=>avoid.reduce((cost,line)=>{for(let i=1;i<line.length;i++)cost+=overlap(a,b,line[i-1],line[i]);return cost},0);
    const best=new Float64Array(count*3).fill(Infinity),prev=new Int32Array(count*3).fill(-1),orig=new Map(),heap=new Heap();
-   const heuristic=i=>{const p=coords(i);return Math.min(...targets.map(t=>dist(p,t.escape)+penalty(t.side,last)))};
+   const heuristic=i=>{const p=coords(i);return Math.min(...targets.map(t=>dist(p,t.escape)+targetFee(t)))};
    for(const p of sources){const j=node(p.escape);if(!valid[j])continue;const state=j*3+p.dir,cost=penalty(p.side,first);if(cost<best[state]){best[state]=cost;orig.set(state,p);heap.push([cost+heuristic(j),cost,state])}}
    let end=-1,goal=null,finish=Infinity;
    while(heap.length){
@@ -127,7 +135,7 @@
     const i=Math.floor(state/3),dir=state%3,g=goals.get(i);
     if(g){const total=cost+g.fee+(dir!==g.p.dir?28:0);if(total<finish){finish=total;end=state;goal=g.p}}
     for(const [j,nextDir,length] of links[i]||[]){
-     const next=j*3+nextDir,cost2=cost+length+(nextDir!==dir?28:0);
+     const next=j*3+nextDir,cost2=cost+length+(nextDir!==dir?28:0)+(avoid.length?8*reuse(coords(i),coords(j)):0);
      if(cost2>=best[next])continue;best[next]=cost2;prev[next]=state;heap.push([cost2+heuristic(j),cost2,next]);
     }
    }
@@ -142,7 +150,20 @@
    return [start.start,...path.reverse(),goal.end];
   }
   const paths=new Map();
- return {polyline,path:(from,to,options={})=>{const key=JSON.stringify([from,to,options.kind||'parent',!!options.reversePair]);if(!paths.has(key))paths.set(key,rounded(polyline(from,to,options)));return paths.get(key)}};
+ // Give the solid path and the dashed returns into a shared card their own rails.
+  function separateIncoming(edges,target){
+   const incoming=edges.filter(e=>e.to===target),avoid=[],usedEnds=[],result=new Map();
+   if(incoming.filter(e=>e.kind==='return').length<2)return result;
+   for(const edge of incoming.filter(e=>e.kind!=='return')){
+    const line=polyline(edge.from,edge.to,edge);if(line.length){avoid.push(line);usedEnds.push(line.at(-1))}
+   }
+   for(const edge of incoming.filter(e=>e.kind==='return')){
+    const line=polyline(edge.from,edge.to,{...edge,avoid,usedEnds});
+    if(line.length){avoid.push(line);usedEnds.push(line.at(-1));result.set(edge,rounded(line))}
+   }
+   return result;
+  }
+ return {polyline,separateIncoming,path:(from,to,options={})=>{const key=JSON.stringify([from,to,options.kind||'parent',!!options.reversePair]);if(!paths.has(key))paths.set(key,rounded(polyline(from,to,options)));return paths.get(key)}};
  }
  return {CARD_W,CARD_H,COL_STEP,ROW_STEP,MARGIN,fullPositions,createRouter,rounded};
 });

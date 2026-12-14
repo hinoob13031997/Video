@@ -25,7 +25,8 @@ function spotlightPeers(id,links,routes){
  for(const r of routes){if(r.from===id)peers.add(r.to);if(r.to===id)peers.add(r.from)}return peers;
 }
 const rows=[["root",null,"Все должники",920,25,210,"root","Вся база договоров"],["dead","root","Умершие",920,143,210,"root","Есть дата смерти"],["A","dead","Судебный акт вынесен",640,285,210,"mag","Дата или номер исполнительного документа заполнены"],["B","dead","Судебного акта нет",1370,285,205,"vio","Умершие за вычетом судебных актов и надписей нотариуса"],["C","dead","Исполнительная надпись нотариуса",2010,285,210,"lime","Тип исполнительного документа: нотариальная надпись"],["A1","A","Правопреемство на стороне должника",625,405,210,"cyan","Замена взыскателя, ИНН взыскателя или ненулевой числовой вид судебного взыскания"],["A1s","A1","На подачу",625,555,180,"amber","Подготовка заявления"],["A1c","A1s","На рассмотрении в суде",625,665,190,"cyan","Рабочий статус: наследство / контроль"],["A1r","A1c","Результат",625,775,185,"vio","Итог рассмотрения заявления"],["A1n","A1r","Отказ",510,875,157,"red","Есть определение об отказе"],["A1o","A1r","Удовлетворено",730,875,165,"lime","Есть определение о замене должника"],["A1na","A1n","Архив",490,1010,135,"red","Закрыто после отказа"],["A1nb","A1n","Обжалуем",655,1010,145,"amber","Обжалование отказа",true],["A2","A","Правопреемство на стороне взыскателя",270,405,215,"cyan","Замена взыскателя не установлена"],["A2s","A2","На подачу",270,555,183,"amber","Имущество по обогащению"],["A2c","A2s","На рассмотрении в суде",270,665,190,"cyan","Рабочий статус: замена взыскателя"],["A2r","A2c","Результат",270,775,185,"vio","Итог рассмотрения заявления"],["A2n","A2r","Отказ",145,875,150,"red","Определение об отказе"],["A2o","A2r","Удовлетворено",340,875,170,"lime","Определение о замене взыскателя"],["A2na","A2n","Архив",122,1010,130,"red","В архив"],["A2nb","A2n","Обжалуем",285,1010,145,"amber","Обжалование отказа",true],["Bm","B","СИД пропущен (архив)",1100,405,174,"red","Срок займа более 3 лет назад"],["Ba","B","СИД не пропущен",1390,405,178,"cyan","Срок займа менее 3 лет назад"],["Bc","B","Парсинг данных",1620,405,174,"amber","Проверка пропусков данных"],["I","Ba","Иск к наследникам / наследственной массе",1400,545,205,"cyan","Проверка КД, имущества, суммы по АПП"],["Is","I","На подачу",1400,660,183,"amber","Подготовка искового заявления"],["Ic","Is","На рассмотрении в суде",1400,760,190,"cyan","Рабочий статус: иск к наследству"],["Ir","Ic","Результат",1400,855,170,"vio","Итог рассмотрения иска"],["Iw","Ir","Без рассмотрения",1170,1000,170,"red","По инициативе взыскателя / имущества нет",true],["In","Ir","Отказ",1400,1000,145,"red","Отказ в удовлетворении"],["Io","Ir","Удовлетворено",1610,1000,170,"lime","Положительное решение суда"],["Ina","In","Архив",1330,1100,130,"red","Отказ — архив"],["Inb","In","Обжалуем",1485,1100,135,"amber","Обжалование решения",true],["U14","C","СИД пропущен (архив)",1840,405,175,"red","Срок займа больше 3 лет назад"],["U15","C","СИД не пропущен",2060,405,175,"cyan","Срок займа меньше 3 лет назад"],["U16","C","Парсинг данных",2275,405,175,"amber","Срок займа отсутствует"],["U10","A","СА отменён",930,405,155,"red","Судебный акт отменён"],["U4","A","Парсинг данных",66,405,160,"amber","Не хватает сведений"],["U3","A2","Нет имущества",50,545,150,"red","Не обнаружено имущество"],["U7","A2","Парсинг данных",50,660,160,"amber","Дополнительная проверка"],["U8","A2","Долг по ИП менее 100 т.р.",52,775,170,"amber","Сумма по ИП до 100 000 ₽"],["U9","A2","На обогащение",52,1010,165,"amber","Направление на обогащение"],["U6","A1","Парсинг данных",865,545,165,"amber","Неполные данные по ветке"],["U1","A1n","Анализ для подачи иска к наследникам",880,1010,185,"amber","Оценка перспектив иска"],["U2","A1c","Долго в суде",860,775,170,"mag","Длительное рассмотрение"],["U5","A2n","Анализ отказа в замене взыскателя",70,1100,192,"amber","Причина отказа / следующие действия"],["U11","I","Нет КД",1660,755,145,"red","Кредитный договор отсутствует"],["U12","I","Сумма по АПП менее 100 т.р.",1680,655,184,"red","Сумма по АПП ниже порога"],["U13","I","Нет имущества",1660,860,148,"red","Не обнаружено имущество"],["U17","A1o","Наследники установлены",730,1120,185,"lime","Рабочий статус: Наследники установлены"],["U18","C","Замена должника через ФССП",2060,545,183,"lime","Критерии пока не заданы",true]];
-const nodes=rows.map(([id,p,t,x,y,w,k,rule,q])=>({id,p,t,x,y,w,k,rule,q:!!q}));
+const startupPresentation=new Map(rows.map(([id,p,t,x,y,w,k,rule,q])=>[id,{id,p,t,x,y,w,k,rule,q:!!q}]));
+const nodes=window.FlowStartupGraph.map(meta=>({x:0,y:0,w:180,k:'cyan',rule:'',q:false,...startupPresentation.get(meta.id),...meta}));
 const byId=Object.fromEntries(nodes.map(n=>[n.id,n]));
 const nodeIds=nodes.map(n=>n.id);const nodeMap=new Map(nodes.map(n=>[n.id,n]));const baselineNodes=nodes.map(n=>({...n}));
 const branchOf=id=>{let n=byId[id],i=0;while(n&&n.p&&i++<30){if(['A','B','C'].includes(n.id))return n.id;n=byId[n.p]}return ['A','B','C'].includes(id)?id:'all'};
@@ -189,7 +190,7 @@ function addDirectionMarkers(){
 function structuralLinks(){
  const result=[],seen=new Set();
  for(const n of nodes){
-  const groups=[[n.parents||[n.p],'parent'],[n.extra||[],'extra'],[n.returns||(!n.parents&&n.id==='A1'?['A2o']:[]),'return']];
+  const groups=[[n.parents||[n.p],'parent'],[n.extra||[],'extra'],[n.returns||[],'return']];
   for(const [sources,kind] of groups)for(const from of new Set(sources)){
    if(!from||from===n.id||!byId[from])continue;const key=from+'>'+n.id+'|'+kind;
    if(seen.has(key))continue;seen.add(key);result.push({from,to:n.id,kind});
@@ -199,9 +200,10 @@ function structuralLinks(){
 }
 function addStructuralEdges(){
  diagramRouter=D.createRouter(viewPositions);addDirectionMarkers();
- const frag=document.createDocumentFragment();
- for(const edge of structuralLinks()){
-  const d=connectionPath(edge.from,edge.to,edge.kind);if(!d)continue;
+ const frag=document.createDocumentFragment(),edges=structuralLinks();
+ const separate=diagramRouter.separateIncoming(edges,'U2');
+ for(const edge of edges){
+  const d=separate.get(edge)||connectionPath(edge.from,edge.to,edge.kind);if(!d)continue;
   const spine=edge.kind==='parent'&&(['root','dead','A','B','C'].includes(edge.from)||['A1s','A1c','A1r','A2s','A2c','A2r','I','Is','Ic','Ir'].includes(edge.to));
   const p=pathEl(d,'base-edge'+(edge.kind==='extra'?' extra-edge':edge.kind==='return'?' return-edge':'')+(spine?' spine-edge':''));
   p.dataset.a=edge.from;p.dataset.b=edge.to;p.dataset.kind=edge.kind;p.setAttribute('marker-end','url(#'+(edge.kind==='return'?'arrowReturn':'arrowBase')+')');frag.appendChild(p);
@@ -347,7 +349,7 @@ function syncStructuralMotion(target){
  const allowed=liveLinks&&!motionReduced()&&!draggingView&&!current?.empty&&!compare;
  $('#motionHint').textContent=compare?'Зелёные линии — только подтверждённые переходы по ID':'Световые импульсы показывают направление связей, не фактические переходы';
  if(!allowed){removeStructureMotion();return}
- const edges=$('.base-edge').filter(e=>!e.classList.contains('collapsed')&&!e.classList.contains('spot-muted'));
+ const edges=$$('.base-edge').filter(e=>!e.classList.contains('collapsed')&&!e.classList.contains('spot-muted'));
  const near=edges.filter(e=>e.classList.contains('near'));
  const other=edges.filter(e=>!e.classList.contains('near')&&(branch==='all'||[e.dataset.a,e.dataset.b].every(id=>['root','dead'].includes(id)||branchOf(id)===branch)));
  // Keep confirmed transitions visually dominant in comparison mode; animate only nearby structural links.
