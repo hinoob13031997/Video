@@ -473,7 +473,7 @@ body[data-theme=light]{
  --edge-in:#224fa3;--edge-out:#a13b50;--edge-halo:#c4d5ef;
  --pc-blue:#3b73ca;--pc-cyan:#248497;--pc-green:#3d854f;--pc-yellow:#936919;
  --pc-orange:#aa612a;--pc-red:#bd4552;--pc-purple:#7654a1;--pc-pink:#9d4f79;--pc-gray:#64778e;
- --card-color-start:8%;--card-color-end:2%;--card-border-mix:44%;
+ --card-color-start:8%;--card-color-end:2%;--card-border-mix:54%;
 }
 body[data-theme=light] .board-scroll{
  background-color:var(--board);background-image:none;
@@ -483,13 +483,13 @@ body[data-theme=dark] .board-scroll{
 }
 body[data-theme=light] .boardbox{box-shadow:0 5px 20px #182f550d}
 body[data-theme=light] .node[data-card-color]{
- background:color-mix(in srgb,var(--c) 6%,var(--card));
+ background:color-mix(in srgb,var(--c) 11%,var(--card));
  box-shadow:0 2px 6px #19345610;
 }
 body[data-theme=light] .node[data-card-color]:before{display:none}
 body[data-theme=light] .node[data-card-color=gray]{background:var(--card)}
 body[data-theme=light] .node[data-card-color][data-node-role=hub]{
- background:#e9f1ff;border-color:#7899cd;
+ background:#e2edff;border-color:#6d90c8;
 }
 body[data-theme=light] .node[data-card-color][data-node-role=entry]{
  --entry-ink:#fff;
